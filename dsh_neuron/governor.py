@@ -112,6 +112,7 @@ class GovernorSession:
         self.verification = _VerificationData()
         self.model_self_confidence: Optional[float] = None
         self.last_confidence: Optional[ConfidenceAssessment] = None
+        self.stream_interrupted = False
 
         self.completed = False
         self.needs_user_input = False
@@ -362,6 +363,8 @@ class GovernorSession:
         self.last_confidence = assessment
         self.state.evidence_coverage = assessment.evidence_coverage
         self.state.confidence_estimate = assessment.confidence_estimate
+        self.state.confidence_estimate_kind = assessment.estimate_kind
+        self.state.confidence_calibrated = assessment.calibrated
         self.state.verification_status = assessment.verification_status
         return assessment
 
@@ -502,6 +505,7 @@ class GovernorSession:
                 "initial_decision": self.initial_decision,
                 "last_decision": self.last_decision,
                 "completed": self.completed,
+                "stream_interrupted": self.stream_interrupted,
                 "needs_user_input": self.needs_user_input,
                 "requires_confirmation": self.requires_confirmation,
                 "completed_parts": list(self.completed_parts),
@@ -509,6 +513,188 @@ class GovernorSession:
                 "final_reason": self.last_decision.reason if self.last_decision else None,
             }
         )
+
+    # ------------------------------------------------------- persistence
+    def to_persisted_state(self) -> dict[str, Any]:
+        """Serialize the mutable task state needed for restart recovery.
+
+        The DSH plugin keeps the message transcript; this snapshot keeps the
+        governor's task identity, remaining budget, evidence, verification and
+        stop state.  It is intentionally explicit rather than a pickle so the
+        SQLite task store remains inspectable and cross-platform.
+        """
+        return {
+            "session_id": self.session_id,
+            "task": self.task.to_dict(),
+            "budget": self.budget.to_dict(),
+            "budget_level": self.budget_level.value,
+            "mode": self.mode.value,
+            "state": self.state.to_dict(),
+            "verification": jsonable(self.verification),
+            "evidence": jsonable(self.evidence),
+            "rounds": copy.deepcopy(self.rounds),
+            "decisions": [decision.to_dict() for decision in self.decisions],
+            "initial_decision": self.initial_decision.to_dict() if self.initial_decision else None,
+            "last_decision": self.last_decision.to_dict() if self.last_decision else None,
+            "completed": self.completed,
+            "needs_user_input": self.needs_user_input,
+            "user_input_reason": self.user_input_reason,
+            "tool_failed": self.tool_failed,
+            "tool_failure_reason": self.tool_failure_reason,
+            "safety_violation": self.safety_violation,
+            "safety_reason": self.safety_reason,
+            "requires_confirmation": self.requires_confirmation,
+            "paused": self.paused,
+            "user_stop": self.user_stop,
+            "completed_parts": list(self.completed_parts),
+            "unfinished_parts": list(self.unfinished_parts),
+            "model_self_confidence": self.model_self_confidence,
+            "stream_interrupted": bool(getattr(self, "stream_interrupted", False)),
+        }
+
+    @staticmethod
+    def _decision_from_dict(data: Optional[Mapping[str, Any]]) -> Optional[GovernorDecision]:
+        if not data:
+            return None
+        return GovernorDecision(
+            action=Action(data["action"]),
+            reason=str(data.get("reason", "")),
+            next_mode=ReasoningMode(data["next_mode"]) if data.get("next_mode") else None,
+            remaining_budget=dict(data.get("remaining_budget") or {}),
+            requires_user_confirmation=bool(data.get("requires_user_confirmation", False)),
+            stop_reason=StopReason(data["stop_reason"]) if data.get("stop_reason") else None,
+            details=dict(data.get("details") or {}),
+        )
+
+    @classmethod
+    def from_persisted_state(
+        cls,
+        governor: "Governor",
+        start_request: Mapping[str, Any],
+        snapshot: Mapping[str, Any],
+    ) -> "GovernorSession":
+        """Rebuild a task session from a persisted snapshot.
+
+        Classification is recomputed from the original task text; all mutable
+        task state that affects future decisions is then restored from the
+        snapshot.  This keeps a DSH restart from silently losing budget usage,
+        evidence, verification or completion state.
+        """
+        session = governor.start_task(
+            str(start_request.get("task") or ""),
+            hints=start_request.get("hints") or {},
+            user_limits=start_request.get("user_limits") or {},
+            user_preferences=start_request.get("user_preferences") or {},
+        )
+        session_id = snapshot.get("session_id")
+        if session_id:
+            session.session_id = str(session_id)
+
+        task_data = snapshot.get("task")
+        if isinstance(task_data, Mapping):
+            session.task = TaskContext(
+                task_id=str(task_data.get("task_id") or session.task.task_id),
+                user_input=str(task_data.get("user_input") or session.task.user_input),
+                task_type=TaskType(str(task_data.get("task_type") or session.task.task_type.value)),
+                complexity=float(task_data.get("complexity", session.task.complexity)),
+                uncertainty=float(task_data.get("uncertainty", session.task.uncertainty)),
+                error_cost=float(task_data.get("error_cost", session.task.error_cost)),
+                reasoning_mode=ReasoningMode(
+                    str(task_data.get("reasoning_mode") or session.task.reasoning_mode.value)
+                ),
+                created_at=str(task_data.get("created_at") or session.task.created_at),
+                complexity_metrics=dict(task_data.get("complexity_metrics") or {}),
+                required_verification=bool(task_data.get("required_verification", False)),
+                budget_level=BudgetLevel(
+                    str(task_data.get("budget_level") or session.task.budget_level.value)
+                ),
+                missing_information=bool(task_data.get("missing_information", False)),
+            )
+
+        if isinstance(snapshot.get("budget"), Mapping):
+            session.budget = ReasoningBudget(**dict(snapshot["budget"]))
+        if snapshot.get("budget_level"):
+            session.budget_level = BudgetLevel(str(snapshot["budget_level"]))
+        if snapshot.get("mode"):
+            session.mode = ReasoningMode(str(snapshot["mode"]))
+            session.controller = governor.reasoning.get(session.mode)
+
+        state_data = snapshot.get("state")
+        if isinstance(state_data, Mapping):
+            session.state = CognitionState(
+                current_stage=str(state_data.get("current_stage", "input")),
+                progress_estimate=float(state_data.get("progress_estimate", 0.0)),
+                evidence_coverage=float(state_data.get("evidence_coverage", 0.0)),
+                confidence_estimate=float(state_data.get("confidence_estimate", 0.0)),
+                repetition_score=float(state_data.get("repetition_score", 0.0)),
+                unresolved_questions=[str(item) for item in state_data.get("unresolved_questions", [])],
+                stop_reason=(
+                    StopReason(str(state_data["stop_reason"]))
+                    if state_data.get("stop_reason")
+                    else None
+                ),
+                consecutive_invalid_repetitions=int(
+                    state_data.get("consecutive_invalid_repetitions", 0)
+                ),
+                verification_status=VerificationStatus(
+                    str(state_data.get("verification_status", VerificationStatus.UNVERIFIED.value))
+                ),
+                model_self_confidence=state_data.get("model_self_confidence"),
+            )
+
+        verification_data = snapshot.get("verification")
+        if isinstance(verification_data, Mapping):
+            session.verification = _VerificationData(
+                total_key_steps=int(verification_data.get("total_key_steps", 0)),
+                verified_key_steps=int(verification_data.get("verified_key_steps", 0)),
+                conflicts=int(verification_data.get("conflicts", 0)),
+                unresolved_assumptions=[
+                    str(item) for item in verification_data.get("unresolved_assumptions", [])
+                ],
+                external_info_needed=bool(verification_data.get("external_info_needed", False)),
+                attempted=bool(verification_data.get("attempted", False)),
+            )
+
+        session.evidence = [
+            EvidenceItem(**dict(item))
+            for item in snapshot.get("evidence", [])
+            if isinstance(item, Mapping)
+        ]
+        session.rounds = copy.deepcopy(list(snapshot.get("rounds") or []))
+        session.decisions = [
+            decision
+            for item in snapshot.get("decisions", [])
+            if (decision := cls._decision_from_dict(item)) is not None
+        ]
+        session.initial_decision = cls._decision_from_dict(snapshot.get("initial_decision"))
+        session.last_decision = cls._decision_from_dict(snapshot.get("last_decision"))
+
+        for field_name in (
+            "completed",
+            "needs_user_input",
+            "user_input_reason",
+            "tool_failed",
+            "tool_failure_reason",
+            "safety_violation",
+            "safety_reason",
+            "requires_confirmation",
+            "paused",
+            "user_stop",
+            "completed_parts",
+            "unfinished_parts",
+            "model_self_confidence",
+            "stream_interrupted",
+        ):
+            if field_name in snapshot:
+                setattr(session, field_name, snapshot[field_name])
+        session.completed = bool(session.completed)
+        session.needs_user_input = bool(session.needs_user_input)
+        session.requires_confirmation = bool(session.requires_confirmation)
+        session.paused = bool(session.paused)
+        session.user_stop = bool(session.user_stop)
+        session.completed_parts = [str(item) for item in session.completed_parts]
+        session.unfinished_parts = [str(item) for item in session.unfinished_parts]
+        return session
 
     # --------------------------------------------------------------- memory
     def persist_memory(self, *, include_reasoning: bool = True) -> list[MemoryRecord]:

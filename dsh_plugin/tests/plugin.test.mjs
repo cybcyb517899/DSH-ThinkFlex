@@ -52,7 +52,7 @@ const ctx = {
 }
 
 apply(ctx, config)
-assert.equal(tools.size, 15, 'registers exactly fifteen neuron tools')
+assert.equal(tools.size, 16, 'registers exactly sixteen neuron tools')
 for (const name of [
   'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
   'neuron_verify', 'neuron_complete', 'neuron_decide', 'neuron_control',
@@ -128,7 +128,20 @@ await tools.get('neuron_start').execute({
 }, exec)
 const request = listeners.get('agent/request')[0]
 const stream = listeners.get('agent/assistant-stream')[0]
+const startAttempt = (agent, attemptId) => {
+  stream({
+    agent,
+    frame: {
+      type: 'start',
+      attemptId,
+      revision: 1,
+      turn: 1,
+      step: 1,
+    },
+  })
+}
 const completeAttempt = (agent, attemptId, tokens = 10) => {
+  startAttempt(agent, attemptId)
   stream({
     agent,
     frame: {
@@ -158,6 +171,43 @@ await request({ agent: requestAgent, turn: 1, step: 2 }, async () => ({ maxToken
 completeAttempt(requestAgent, 'attempt-budget-2')
 await request({ agent: requestAgent, turn: 1, step: 3 }, async () => ({ maxTokens: 500 }))
 assert.ok(cancels.some(cause => cause.kind === 'hook'), 'cancels after the model-call cap')
+
+// 4b. A zero output-token budget must block the request before it is made.
+const zeroAgentId = 'agent-zero-budget-test'
+const zeroCancels = []
+const zeroAgent = { id: zeroAgentId, cancel(cause) { zeroCancels.push(cause) }, steer() {} }
+const zeroExec = { agent: zeroAgent }
+await tools.get('neuron_start').execute({
+  task: '解释一下这个系统。',
+  max_output_tokens: 0,
+}, zeroExec)
+await request({ agent: zeroAgent, turn: 1, step: 1 }, async () => ({ maxTokens: 500 }))
+assert.equal(zeroCancels.length, 1, 'zero-token budget cancels a new model request')
+assert.match(String(zeroCancels[0].reason), /output-token budget exhausted/)
+const zeroDecision = await tools.get('neuron_decide').execute({}, zeroExec)
+assert.equal(zeroDecision.last_decision.stop_reason, 'BUDGET_EXHAUSTED')
+assert.equal(zeroDecision.completion.completed, false, 'budget exhaustion is not reported as completion')
+
+// 4c. Concurrent request hooks must not both spend the same remaining tokens.
+const concurrentAgentId = 'agent-concurrent-budget-test'
+const concurrentCancels = []
+const concurrentAgent = {
+  id: concurrentAgentId,
+  cancel(cause) { concurrentCancels.push(cause) },
+  steer() {},
+}
+const concurrentExec = { agent: concurrentAgent }
+await tools.get('neuron_start').execute({
+  task: '解释一下这个系统。',
+  max_output_tokens: 100,
+}, concurrentExec)
+const concurrentResults = await Promise.all([
+  request({ agent: concurrentAgent, turn: 1, step: 1 }, async () => ({ maxTokens: 100 })),
+  request({ agent: concurrentAgent, turn: 1, step: 2 }, async () => ({ maxTokens: 100 })),
+])
+assert.equal(concurrentResults[0].maxTokens, 100)
+assert.equal(concurrentCancels.length, 1, 'exactly one concurrent request is cancelled')
+assert.match(String(concurrentCancels[0].reason), /output-token budget exhausted/)
 
 // 5. Control + decide + complete.
 const completed = await tools.get('neuron_complete').execute({
@@ -298,6 +348,38 @@ assert.ok(['supported', 'refuted', 'inconclusive'].includes(evaluated.evaluation
 const autonomyStatus = await tools.get('neuron_autonomy_status').execute({}, autonomyExec)
 assert.equal(autonomyStatus.experiments, 1)
 assert.equal(autonomyStatus.evaluations, 1)
+
+// 9. Message -> Task -> Agent session boundary.  Follow-ups stay on the same
+// task session; explicit new-task/restart messages create a new one.
+const sessionAgent = {
+  id: `agent-session-identity-test-${Date.now()}`,
+  cancel() {},
+  steer() {},
+}
+const sessionExec = { agent: sessionAgent }
+const userMessage = text => [{
+  role: 'user',
+  source: { kind: 'user' },
+  content: [{ type: 'text', text }],
+}]
+const runPreStep = text => preStep({
+  agent: sessionAgent,
+  messages: userMessage(text),
+  turn: 1,
+  step: 1,
+  signal: new AbortController().signal,
+}, async () => ({ kind: 'enter', messages: [] }))
+await runPreStep('解释一下这个系统。')
+const firstSession = await tools.get('neuron_status').execute({}, sessionExec)
+await runPreStep('继续，补充一下第二点。')
+const followUpSession = await tools.get('neuron_status').execute({}, sessionExec)
+assert.equal(followUpSession.session_id, firstSession.session_id, 'follow-up keeps the task session')
+await runPreStep('新任务：写一个排序函数。')
+const newTaskSession = await tools.get('neuron_status').execute({}, sessionExec)
+assert.notEqual(newTaskSession.session_id, followUpSession.session_id, 'new task gets a new session')
+await runPreStep('重新开始')
+const restartedSession = await tools.get('neuron_status').execute({}, sessionExec)
+assert.notEqual(restartedSession.session_id, newTaskSession.session_id, 'restart gets a new session')
 
 for (const dispose of disposers) dispose()
 console.log('plugin integration tests passed')

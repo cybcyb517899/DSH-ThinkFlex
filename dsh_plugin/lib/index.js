@@ -32,6 +32,9 @@ export const Config = Schema.object({
   enforceToolBudget: Schema.boolean().default(true),
   autoSteerVerification: Schema.boolean().default(false),
   autoSteerConfirmation: Schema.boolean().default(false),
+  // false = fail-closed when the Python governance sidecar is unavailable.
+  failOpen: Schema.boolean().default(true),
+  healthCheckMs: Schema.number().default(30_000),
   pythonPath: Schema.string().default(process.env.DSH_NEURON_PYTHON || 'python'),
   corePath: Schema.string().default(''),
   defaultReasoningDepth: Schema.string().default(''),
@@ -61,6 +64,15 @@ function extractUserText(messages) {
     }
   }
   return parts.join('\n\n')
+}
+
+function taskControlIntent(text) {
+  const value = String(text ?? '')
+  if (/(重新开始|从头开始|重新做|restart|start over|reset\s+(the\s+)?task)/i.test(value)) return 'restart'
+  if (/(新任务|新的任务|换个任务|另一个任务|new\s+task|different\s+task)/i.test(value)) return 'new'
+  if (/(重试|再试一次|retry|try\s+again)/i.test(value)) return 'retry'
+  if (/(继续|接着|continue|resume)/i.test(value)) return 'continue'
+  return 'none'
 }
 
 function agentKey(exec) {
@@ -127,6 +139,74 @@ export function apply(ctx, rawConfig) {
   const activeControlledAgents = new Set()
   const pendingUsageWrites = new Map()
   const attemptUsage = new Map()
+  // Output-token reservations for requests that have passed the budget check
+  // but have not yet settled.  DSH may issue more than one request hook before
+  // the first attempt finishes; without a reservation the same remaining
+  // budget could be handed to both requests.
+  const tokenReservations = new Map()
+  const attemptReservations = new Map()
+  const requestSlots = new Map()
+  let bridgeHealthy = true
+  let lastBridgeError = null
+  let lastHealthCheck = 0
+
+  const bridgeAlive = () => Boolean(bridge.proc && bridge.proc.exitCode === null && !bridge.proc.killed)
+
+  const checkHealth = async (force = false) => {
+    if (!force && Date.now() - lastHealthCheck < config.healthCheckMs) {
+      return bridgeHealthy
+    }
+    lastHealthCheck = Date.now()
+    try {
+      await bridge.request({ op: 'ping' })
+      bridgeHealthy = true
+      lastBridgeError = null
+    } catch (error) {
+      bridgeHealthy = false
+      lastBridgeError = error instanceof Error ? error.message : String(error)
+    }
+    return bridgeHealthy
+  }
+
+  // Serialize the budget-admission section of concurrent agent/request hooks
+  // for one agent.  The actual model call remains concurrent; only reading the
+  // remaining budget, reserving tokens, and returning the clamped config are
+  // critical sections.
+  const acquireRequestSlot = (key) => new Promise((resolve) => {
+    const slot = requestSlots.get(key)
+    if (!slot) {
+      requestSlots.set(key, { waiters: [] })
+      resolve()
+      return
+    }
+    slot.waiters.push(resolve)
+  })
+
+  const releaseRequestSlot = (key) => {
+    const slot = requestSlots.get(key)
+    if (!slot) return
+    const next = slot.waiters.shift()
+    if (next) {
+      next()
+      return
+    }
+    requestSlots.delete(key)
+  }
+
+  const releaseReservation = (key, reservation) => {
+    const list = tokenReservations.get(key)
+    if (!list) return
+    const index = list.indexOf(reservation)
+    if (index >= 0) list.splice(index, 1)
+    if (list.length === 0) tokenReservations.delete(key)
+  }
+
+  const releaseAttemptReservation = (attemptId) => {
+    const entry = attemptReservations.get(attemptId)
+    if (!entry) return
+    attemptReservations.delete(attemptId)
+    releaseReservation(entry.key, entry.reservation)
+  }
 
   const trackUsageWrite = (key, promise) => {
     const writes = pendingUsageWrites.get(key) ?? new Set()
@@ -222,6 +302,23 @@ export function apply(ctx, rawConfig) {
   }))
 
   ctx.tools.register(tool({
+    name: 'neuron_health',
+    description: 'Ping the Python governance sidecar and report whether it is healthy, '
+      + 'the last error, and the failOpen/failClosed policy.',
+    parameters: {},
+    async run() {
+      const healthy = await checkHealth(true)
+      return {
+        healthy,
+        processAlive: bridgeAlive(),
+        lastError: lastBridgeError,
+        failOpen: config.failOpen,
+        checkedAt: new Date().toISOString(),
+      }
+    },
+  }))
+
+  ctx.tools.register(tool({
     name: 'neuron_round',
     description: 'Report one visible reasoning round for repetition detection. '
       + 'Pass only facts/evidence/constraints you actually obtained. '
@@ -246,8 +343,10 @@ export function apply(ctx, rawConfig) {
 
   ctx.tools.register(tool({
     name: 'neuron_evidence',
-    description: 'Set the evidence list used for objective confidence. '
-      + 'Reliability is 0..1; mark non-independent sources with independent=false.',
+    description: 'Set the evidence list used for heuristic confidence. '
+      + 'Reliability is 0..1 and is only a claim; kind/source_id/acquisition/verification_status '
+      + 'record provenance. Use kind="model_claim" for model assertions, "tool_result" for tool '
+      + 'outputs, and "independent_verification" only when an independent check was performed.',
     parameters: {
       items: {
         type: 'array',
@@ -260,6 +359,17 @@ export function apply(ctx, rawConfig) {
             claim: { type: 'string', required: true },
             reliability: { type: 'number' },
             independent: { type: 'boolean' },
+            kind: {
+              type: 'string',
+              enum: ['model_claim', 'tool_result', 'independent_verification'],
+            },
+            source_id: { type: 'string' },
+            acquisition: { type: 'string' },
+            observed_at: { type: 'string' },
+            verification_status: {
+              type: 'string',
+              enum: ['unknown', 'unverified', 'verified', 'conflict'],
+            },
           },
         },
       },
@@ -450,10 +560,38 @@ export function apply(ctx, rawConfig) {
     if (!config.autostart) return decision
     const text = extractUserText(payload.messages)
     if (!text) return decision
+    const key = String(payload.agent.id)
+    const intent = taskControlIntent(text)
     try {
-      await startSession(String(payload.agent.id), text)
+      const existing = activeControlledAgents.has(key)
+      if (intent === 'restart' || intent === 'new') {
+        await startSession(key, text)
+      } else if (!existing) {
+        // DSH may have restarted since this agent's last task.  Recover the
+        // persisted task before falling back to a brand-new session.
+        try {
+          const resumed = await bridge.request({ op: 'resume', key })
+          const completed = Boolean(resumed?.session?.completed)
+          if (completed && intent !== 'continue' && intent !== 'retry') {
+            await startSession(key, text)
+          } else {
+            activeControlledAgents.add(key)
+          }
+        } catch {
+          await startSession(key, text)
+        }
+      } else {
+        // A follow-up message belongs to the active task unless the user
+        // explicitly starts a new one.  A completed task is closed before a
+        // new, unrelated message is admitted.
+        const status = await bridge.status(key)
+        const completed = Boolean(status?.session?.completed)
+        if (completed && intent !== 'continue' && intent !== 'retry') {
+          await startSession(key, text)
+        }
+      }
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-neuron: failed to start session: ${error instanceof Error ? error.message : String(error)}`)
+      ctx.logger?.warn?.(`dsh-neuron: failed to start/resume session: ${error instanceof Error ? error.message : String(error)}`)
     }
     return decision
   })
@@ -463,6 +601,7 @@ export function apply(ctx, rawConfig) {
     if (!config.enforceModelBudget) return callConfig
     const key = String(payload.agent.id)
     if (!activeControlledAgents.has(key)) return callConfig
+    await acquireRequestSlot(key)
     try {
       // Make sure usage reported by the previous model call is visible to this
       // budget check; the stream end frame is asynchronous.
@@ -476,14 +615,46 @@ export function apply(ctx, rawConfig) {
         payload.agent.cancel({ kind: 'hook', reason: `dsh-neuron: model-call budget exhausted (${usedCalls}/${maxCalls})` })
         return callConfig
       }
-      const remaining = Math.max(0, Number(budget.max_output_tokens) - Number(budget.consumed_tokens))
-      if (remaining > 0 && typeof callConfig.maxTokens === 'number' && callConfig.maxTokens > remaining) {
-        return { ...callConfig, maxTokens: remaining }
+      const reservations = tokenReservations.get(key) ?? []
+      if (!tokenReservations.has(key)) tokenReservations.set(key, reservations)
+      const reserved = reservations.reduce((sum, entry) => sum + entry.amount, 0)
+      const remaining = Math.max(
+        0,
+        Number(budget.max_output_tokens) - Number(budget.consumed_tokens) - reserved,
+      )
+      if (remaining <= 0) {
+        payload.agent.cancel({
+          kind: 'hook',
+          reason: `dsh-neuron: output-token budget exhausted `
+            + `(consumed=${budget.consumed_tokens}, reserved=${reserved}, limit=${budget.max_output_tokens})`,
+        })
+        return callConfig
       }
+      const requested = typeof callConfig.maxTokens === 'number' ? callConfig.maxTokens : remaining
+      const allowed = Math.floor(Math.min(requested, remaining))
+      if (allowed <= 0) {
+        payload.agent.cancel({
+          kind: 'hook',
+          reason: `dsh-neuron: output-token budget has no usable tokens left (limit=${budget.max_output_tokens})`,
+        })
+        return callConfig
+      }
+      reservations.push({ amount: allowed, attemptId: null })
+      if (callConfig.maxTokens !== allowed) return { ...callConfig, maxTokens: allowed }
       return callConfig
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-neuron: request budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      bridgeHealthy = false
+      lastBridgeError = error instanceof Error ? error.message : String(error)
+      if (!config.failOpen) {
+        payload.agent.cancel({
+          kind: 'hook',
+          reason: 'dsh-neuron: governance sidecar unavailable and failOpen=false; refusing governed model request.',
+        })
+      }
+      ctx.logger?.warn?.(`dsh-neuron: request budget hook failed: ${lastBridgeError}`)
       return callConfig
+    } finally {
+      releaseRequestSlot(key)
     }
   })
 
@@ -567,7 +738,20 @@ export function apply(ctx, rawConfig) {
     const agent = payload.agent
     const frame = payload.frame
     if (!agent || !frame) return
+    const key = String(agent.id)
     const attemptId = String(frame.attemptId)
+    if (frame.type === 'start') {
+      // Bind a previously reserved request to this streaming attempt.  The
+      // reservation stays in the per-agent list until the end frame, so a
+      // concurrent request cannot reuse the same remaining output budget.
+      const list = tokenReservations.get(key) ?? []
+      const reservation = list.find(entry => entry.attemptId === null)
+      if (reservation) {
+        reservation.attemptId = attemptId
+        attemptReservations.set(attemptId, { key, reservation })
+      }
+      return
+    }
     if (frame.type === 'chunk') {
       if (frame.chunk?.type === 'usage') {
         attemptUsage.set(attemptId, frame.chunk.usage)
@@ -575,9 +759,9 @@ export function apply(ctx, rawConfig) {
       return
     }
     if (frame.type !== 'end') return
+    releaseAttemptReservation(attemptId)
     const usage = attemptUsage.get(attemptId)
     attemptUsage.delete(attemptId)
-    const key = String(agent.id)
     if (!activeControlledAgents.has(key)) return
     const outputTokens = Number(usage?.outputTokens ?? 0)
     const tokens = Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0

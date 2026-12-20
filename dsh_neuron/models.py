@@ -138,6 +138,8 @@ class CognitionState:
     progress_estimate: float = 0.0
     evidence_coverage: float = 0.0
     confidence_estimate: float = 0.0
+    confidence_estimate_kind: str = "heuristic_estimate"
+    confidence_calibrated: bool = False
     repetition_score: float = 0.0
     unresolved_questions: list[str] = field(default_factory=list)
     stop_reason: Optional[StopReason] = None
