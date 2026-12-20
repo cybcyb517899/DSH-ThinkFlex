@@ -11,7 +11,8 @@ from .complexity import ComplexityEstimator, clamp01
 from .confidence import ConfidenceAssessment, ConfidenceEvaluator, EvidenceItem
 from .config import load_config
 from .evaluation.progress import ProgressEvaluator
-from .memory import MemoryEngine, NullMemoryEngine
+from .memory import MemoryEngine, MemoryRecord, NullMemoryEngine, record_from_session
+from .memory.service import reasoning_record_from_snapshot
 from .models import (
     Action,
     BudgetLevel,
@@ -508,6 +509,36 @@ class GovernorSession:
                 "final_reason": self.last_decision.reason if self.last_decision else None,
             }
         )
+
+    # --------------------------------------------------------------- memory
+    def persist_memory(self, *, include_reasoning: bool = True) -> list[MemoryRecord]:
+        """Store this session as episodic and (optionally) reasoning memory.
+
+        The default NullMemoryEngine silently drops the records, so this is
+        safe for callers that have not configured a backend yet.
+        """
+        snapshot = self.to_dict()
+        records = [record_from_session(self.session_id, snapshot)]
+        if include_reasoning:
+            records.append(reasoning_record_from_snapshot(self.session_id, snapshot))
+        for record in records:
+            self.governor.memory.store(record)
+        self._log(
+            "memory.persisted",
+            records=[record.record_id for record in records],
+            kinds=[record.kind for record in records],
+        )
+        return records
+
+    def recall(
+        self,
+        query: str,
+        limit: int = 5,
+        *,
+        kind: Optional[str] = None,
+    ) -> list[MemoryRecord]:
+        """Search cross-task memories using the configured engine."""
+        return list(self.governor.memory.search(query, limit=limit, kind=kind))
 
 
 class Governor:

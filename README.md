@@ -161,9 +161,9 @@ work/dsh-neuron/
 │  ├─ cli.py / __main__.py       # 命令行
 │  ├─ reasoning/                 # Fast/Standard/Deep/Verification
 │  ├─ evaluation/                # progress/quality/metrics
-│  ├─ memory/interface.py        # Phase 4 预留接口
+│  ├─ memory/                    # SQLite 持久化 + service（episode/semantic/reasoning）
 │  └─ adapters/dsh_adapter.py    # 归一化宿主事件与 HostBridge 契约（非真实 DSH API）
-├─ tests/                        # 137 个 unittest
+├─ tests/                        # 160 个 unittest
 ├─ experiments/baseline.py       # A–H 离线对照实验
 ├─ experiments/results/          # baseline-vs-governor.md / .json
 ├─ docs/                         # 调研报告、可行性、traceability
@@ -300,7 +300,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 6. **验证要求**：高 `verification_need`、高 `error_cost` 或高 `uncertainty` 会设置 `required_verification`；任务完成但未验证时返回 `NEEDS_VERIFICATION`，验证通过后才能 `COMPLETED`。
 7. **审计日志**：`Governor.log` 为追加式事件列表，包含 seq/time/event/data；`GovernorSession.to_dict()` 可序列化为 JSON（已测试）。
 8. **全局控制**：`Governor.pause()/stop()` 作用于所有 session；`reset_controls()` 清除全局状态。
-9. **Memory**：Phase 1 只有 `MemoryEngine` Protocol 和 `NullMemoryEngine`，不实现持久化。
+9. **Memory**：Phase 4 已提供 `SQLiteMemoryEngine`（episode / semantic / reasoning），支持 `store/search/get/recent`、`GovernorSession.persist_memory()/recall()` 和 sidecar 的 `memory_persist` / `memory_search` / `memory_recent` 操作；默认仍为 `NullMemoryEngine`，需显式配置或设置 `DSH_NEURON_MEMORY_DB`。详见 [docs/phase4-memory.md](docs/phase4-memory.md)。
 10. **扩展字段**：`TaskContext` 增加 `complexity_metrics`、`required_verification`、`budget_level`、`missing_information`；`ReasoningBudget` 增加 `consumed_retries`；这些是为可审计性补充的扩展，任务书指定字段均保留。
 
 ---
@@ -314,7 +314,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 - **预算依赖宿主准确上报**：`record_model_call(tokens)` 等需要调用方诚实上报；本库不拦截模型/工具；时间不会自动计时。
 - **无法在调用前精确知道 token**：可在 `admit_model_call` 做粗略预检，但实际消耗要等调用后记录。
 - **Phase 2 适配器已完善**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已回填真实 token 用量、联动确认审批，并用真实模型完成 A–H 对照评测。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
-- **无持久记忆/学习**：Memory Engine 只有接口。
+- **记忆为显式 opt-in**：`SQLiteMemoryEngine` 已实现持久化与检索，但默认仍为 `NullMemoryEngine`；sidecar 需设置 `DSH_NEURON_MEMORY_DB` 才启用，DSH 插件尚未暴露专用 `neuron_memory*` 工具。
 - **无仿生神经元/自主认知**：Phase 5/6 未开始。
 - **隐藏推理不可见**：DSH 源码确认模型请求在进入 adapter 前被冻结，隐藏 reasoning 不暴露；Governor 只能基于可见消息/工具结果和显式验证信号进行重复/置信度判断。
 - **Token 用量已接入**：插件从 `agent/assistant-stream` 的 `usage` chunk 回填 `consumed_tokens`，并只对成功的 `assistant/message` 计入 `model_call`（传输失败/重试不耗尽成功调用预算）；真实 smoke 中 `neuron_status` 返回 `consumed_tokens=166`。
@@ -323,7 +323,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 
 - **Phase 2 — DSH Adapter（已实现，剩余细节）**：`dsh_plugin/` 已提供 Cordis bundle（8 个工具 + `agent/pre-step` / `agent/request` / `agent/turn-stopping` / `tools/pre-execute` 钩子 + Python sidecar）。已完成：token 回填、真实模型 A–H 对照、确认动作与 DSH approval 联动。剩余：Web profile 下实测审批 UI、评估 TS 移植。
 - **Phase 3 — Evaluation（已建立首轮真实模型指标）**：同测试集、同模型路由、真实工具调用；`experiments/phase3_metrics.py` 把真实模型运行记录转换为 `RunMetrics`，输出 token、模型/工具调用、延迟、重复、提前停止、验证成功率等指标。首轮结果与口径见 [docs/phase3-evaluation.md](docs/phase3-evaluation.md)、[experiments/results/real-model-final/phase3-metrics.md](experiments/results/real-model-final/phase3-metrics.md)。剩余：多轮重复实验、基线 token 上限、语义重复度、F 场景优雅收尾。
-- **Phase 4 — Memory**：实现 Episodic/Semantic/Reasoning History，接入 DSH 的 session/storage 或 MCP。
+- **Phase 4 — Memory（已实现首版持久化）**：`SQLiteMemoryEngine` 保存 episodic / semantic / reasoning 记录，支持 `store/search/get/recent`；`GovernorSession.persist_memory()/recall()` 与 sidecar 的 `memory_persist` / `memory_search` / `memory_recent` 已接入。说明与限制见 [docs/phase4-memory.md](docs/phase4-memory.md)。剩余：自动把检索结果注入任务提示、DSH 插件专用 `neuron_memory*` 工具、保留/脱敏策略、向量检索。
 - **Phase 5 — Neural Engine**：LIF、自适应阈值、抑制机制。
 - **Phase 6 — Autonomous Cognition**：知识缺口发现、研究计划、获准实验、自我评估。
 
