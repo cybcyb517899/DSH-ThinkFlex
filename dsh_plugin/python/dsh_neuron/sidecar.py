@@ -11,12 +11,14 @@ Response shape: {"id": 1, "ok": true, "result": {...}}
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any, Mapping, Optional
 
 from . import __version__
 from .confidence import EvidenceItem
 from .governor import Governor
+from .memory import SQLiteMemoryEngine
 
 SIDECAR_PROTOCOL_VERSION = 1
 
@@ -24,8 +26,8 @@ SIDECAR_PROTOCOL_VERSION = 1
 class Sidecar:
     """Stateful dispatcher; kept separate from stdin/stdout for tests."""
 
-    def __init__(self, governor: Optional[Governor] = None) -> None:
-        self.governor = governor or Governor()
+    def __init__(self, governor: Optional[Governor] = None, memory: Any = None) -> None:
+        self.governor = governor or Governor(memory=memory)
         self.sessions: dict[str, Any] = {}
         self.by_session_id: dict[str, str] = {}
 
@@ -170,6 +172,26 @@ class Sidecar:
                     unfinished_parts=request.get("unfinished_parts") or [],
                 )
                 result = self._result_for(session)
+            elif op == "memory_persist":
+                session = self._get(request.get("key"))
+                records = session.persist_memory(
+                    include_reasoning=bool(request.get("include_reasoning", True))
+                )
+                result = {"records": [record.to_dict() for record in records]}
+            elif op == "memory_search":
+                records = self.governor.memory.search(
+                    str(request.get("query") or ""),
+                    limit=int(request.get("limit", 5) or 5),
+                    kind=request.get("kind"),
+                    tags=request.get("tags"),
+                )
+                result = {"records": [record.to_dict() for record in records]}
+            elif op == "memory_recent":
+                records = self.governor.memory.recent(
+                    limit=int(request.get("limit", 10) or 10),
+                    kind=request.get("kind"),
+                )
+                result = {"records": [record.to_dict() for record in records]}
             elif op == "user_input":
                 session = self._get(request.get("key"))
                 session.mark_needs_user_input(str(request.get("reason") or ""))
@@ -237,7 +259,11 @@ class Sidecar:
 
 
 def main() -> int:
-    Sidecar().loop()
+    memory = None
+    memory_db = os.environ.get("DSH_NEURON_MEMORY_DB", "").strip()
+    if memory_db:
+        memory = SQLiteMemoryEngine(memory_db)
+    Sidecar(memory=memory).loop()
     return 0
 
 

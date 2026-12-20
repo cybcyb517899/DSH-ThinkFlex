@@ -7,6 +7,13 @@ from .confidence import ConfidenceAssessment, ConfidenceEvaluator, EvidenceItem
 from .config import DEFAULT_CONFIG, load_config
 from .evaluation import AnswerQualityEvaluator, MetricsCollector, ProgressEvaluator, RunMetrics
 from .governor import AuditLog, Governor, GovernorSession
+from .memory import (
+    MemoryEngine,
+    MemoryRecord,
+    MemoryService,
+    NullMemoryEngine,
+    SQLiteMemoryEngine,
+)
 from .models import (
     Action,
     BudgetLevel,
@@ -64,4 +71,9 @@ __all__ = [
     "RunMetrics",
     "load_config",
     "DEFAULT_CONFIG",
+    "MemoryEngine",
+    "MemoryRecord",
+    "MemoryService",
+    "NullMemoryEngine",
+    "SQLiteMemoryEngine",
 ]
