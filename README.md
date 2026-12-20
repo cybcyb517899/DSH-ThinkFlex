@@ -10,9 +10,9 @@
 
 ## 云端构建
 
-- GitHub 仓库（私有）：<https://github.com/cybcyb517899/dsh-neuron>
+- GitHub 仓库（公开）：<https://github.com/cybcyb517899/dsh-neuron>
 - GitHub Actions：`.github/workflows/ci.yml`
-  - `python` job：Python 3.13，运行全部 137 个 unittest
+  - `python` job：Python 3.13，运行全部 202 个 unittest
   - `plugin` job：Node 24，安装 `@deepseek-ai/*` 0.2.1-rc.5 测试依赖，校验内嵌 Python 副本一致，运行真实插件集成测试
 - 本地等效命令：
   ```powershell
@@ -40,7 +40,7 @@
 | 可独立运行的 Cognitive Governor | [dsh_neuron/](dsh_neuron/) |
 | 配置与默认预算策略 | [config/governor.yaml](config/governor.yaml) |
 | 单元测试 | [tests/](tests/) |
-| 测试结果 | [docs/test-results.md](docs/test-results.md)、[test-output.txt](test-output.txt)（137 tests，OK） |
+| 测试结果 | [docs/test-results.md](docs/test-results.md)、[test-output.txt](test-output.txt)（202 tests，OK） |
 | Baseline 对照实验结果 | [experiments/results/baseline-vs-governor.md](experiments/results/baseline-vs-governor.md)、[baseline-vs-governor.json](experiments/results/baseline-vs-governor.json) |
 | 安装/运行/配置/限制/排障 | 本 README |
 
@@ -70,7 +70,7 @@ $env:PYTHONPATH = "work\dsh-neuron"
 python -m unittest discover -s work\dsh-neuron\tests -v
 ```
 
-当前结果：**137 个测试全部通过**，日志见 [test-output.txt](test-output.txt)。
+当前结果：**202 个测试全部通过**，日志见 [test-output.txt](test-output.txt)。
 
 ### 2.3 运行 CLI
 
