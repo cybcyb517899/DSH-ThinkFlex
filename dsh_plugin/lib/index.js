@@ -330,6 +330,120 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
+  // --- Phase 6 autonomy tools ----------------------------------------------
+  // Discovery and planning are read-only. Approving a plan or executing an
+  // experiment is gated by DSH's own approval prompt in tools/pre-execute
+  // below; the Python engine still has no self-approval path.
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_discover',
+    description: 'Discover knowledge gaps from the current task state. Read-only: this does not '
+      + 'approve a plan or execute an experiment.',
+    parameters: {
+      task: { type: 'string', required: true, description: 'Task or question to analyze.' },
+      known_facts: arrayOfString,
+      unresolved_questions: arrayOfString,
+      unresolved_assumptions: arrayOfString,
+      conflicts: arrayOfString,
+      missing_verification: arrayOfString,
+      confidence: { type: 'number', description: 'Current confidence in the task state, 0..1.' },
+      evidence_coverage: { type: 'number', description: 'Evidence coverage, 0..1.' },
+      consecutive_no_progress: { type: 'integer' },
+      required_evidence: arrayOfString,
+      metadata: { type: 'object', additionalProperties: true },
+    },
+    async run(args) {
+      return cleanJson(await bridge.request({ op: 'autonomy_discover', ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_plan',
+    description: 'Propose a research plan for a discovered knowledge gap. The plan requires '
+      + 'approval before it can be executed.',
+    parameters: {
+      gap_id: { type: 'string', required: true, description: 'Gap id returned by neuron_autonomy_discover.' },
+    },
+    async run(args) {
+      return cleanJson(await bridge.request({ op: 'autonomy_plan', gap_id: args.gap_id }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_approve',
+    description: 'Approve or reject a proposed research plan. Approving requires DSH user approval; '
+      + 'set approved=false to reject without execution.',
+    parameters: {
+      plan_id: { type: 'string', required: true },
+      approved: { type: 'boolean', description: 'True to approve; false to reject. Defaults to true.' },
+      reason: { type: 'string', description: 'Short reason recorded in the audit trail.' },
+    },
+    async run(args) {
+      const approved = args.approved !== false
+      return cleanJson(await bridge.request({
+        op: 'autonomy_approve',
+        plan_id: args.plan_id,
+        approved,
+        approver: approved ? 'DSH user approval' : 'DSH caller rejection',
+        reason: args.reason || (approved ? 'approved through DSH approval' : 'rejected through DSH request'),
+      }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_execute',
+    description: 'Execute a registered read-only experiment for an approved research plan. '
+      + 'Requires the approval_id returned by neuron_autonomy_approve and a DSH user approval.',
+    parameters: {
+      plan_id: { type: 'string', required: true },
+      approval_id: { type: 'string', required: true },
+      experiment: { type: 'string', required: true, description: 'Registered experiment name, e.g. phase5_neural_probe.' },
+      payload: { type: 'object', additionalProperties: true },
+    },
+    async run(args) {
+      return cleanJson(await bridge.request({
+        op: 'autonomy_execute',
+        plan_id: args.plan_id,
+        approval_id: args.approval_id,
+        experiment: args.experiment,
+        payload: args.payload,
+      }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_evaluate',
+    description: 'Self-evaluate a completed experiment result. Returns supported/refuted/inconclusive/failed '
+      + 'plus confidence change, lessons and next action.',
+    parameters: {
+      result_id: { type: 'string', required: true, description: 'Experiment result id returned by neuron_autonomy_execute.' },
+      confidence_before: { type: 'number' },
+    },
+    async run(args) {
+      const request = { op: 'autonomy_evaluate', result_id: args.result_id }
+      if (args.confidence_before !== undefined) request.confidence_before = args.confidence_before
+      return cleanJson(await bridge.request(request))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_status',
+    description: 'Return the Phase 6 autonomy status: gaps, plans, approvals, experiments, '
+      + 'budget and audit entries.',
+    parameters: {},
+    async run() {
+      return cleanJson(await bridge.request({ op: 'autonomy_status' }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_autonomy_experiments',
+    description: 'List the experiments registered as read-only and available to the autonomy engine.',
+    parameters: {},
+    async run() {
+      return cleanJson(await bridge.request({ op: 'autonomy_experiments' }))
+    },
+  }))
+
   // --- Automatic observation and outer-layer enforcement -------------------
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
@@ -393,6 +507,30 @@ export function apply(ctx, rawConfig) {
         } catch (error) {
           ctx.logger?.warn?.(`dsh-neuron: confirmation hook failed: ${error instanceof Error ? error.message : String(error)}`)
         }
+      }
+    }
+    // Phase 6: approving a research plan and executing an approved read-only
+    // experiment both go through DSH's own user approval prompt. The Python
+    // engine never self-approves; rejecting a plan (approved=false) is free.
+    if (exec.name === 'neuron_autonomy_approve' && exec.arguments?.approved !== false) {
+      const planId = String(exec.arguments?.plan_id ?? 'unknown')
+      return {
+        kind: 'ask',
+        reason: 'dsh-neuron: approving a research plan requires user authorization.',
+        displayReason: {
+          en: `Approve research plan ${planId} for a registered read-only experiment?`,
+        },
+      }
+    }
+    if (exec.name === 'neuron_autonomy_execute') {
+      const planId = String(exec.arguments?.plan_id ?? 'unknown')
+      const experiment = String(exec.arguments?.experiment ?? 'unknown')
+      return {
+        kind: 'ask',
+        reason: 'dsh-neuron: executing a research experiment requires user authorization.',
+        displayReason: {
+          en: `Execute read-only experiment ${experiment} for plan ${planId}?`,
+        },
       }
     }
     if (!config.enforceToolBudget || !exec.agent) return decision

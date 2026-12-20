@@ -1,6 +1,6 @@
 {
   "experiment": "phase6-autonomy",
-  "generated_at": "2026-12-20T09:26:02.820229+00:00",
+  "generated_at": "2026-12-20T11:22:52.332827+00:00",
   "approve_flag": true,
   "context": {
     "task": "Can adaptive-threshold LIF gating improve resource scheduling under admission overhead?",
@@ -54,7 +54,7 @@
         ],
         "metadata": {}
       },
-      "created_at": "2026-12-20T09:26:02.808632+00:00"
+      "created_at": "2026-12-20T11:22:52.320998+00:00"
     },
     {
       "gap_id": "gap-efbabf0a6e47",
@@ -79,7 +79,7 @@
         ],
         "metadata": {}
       },
-      "created_at": "2026-12-20T09:26:02.808665+00:00"
+      "created_at": "2026-12-20T11:22:52.321035+00:00"
     },
     {
       "gap_id": "gap-61bc45ebf5c0",
@@ -104,7 +104,7 @@
         ],
         "metadata": {}
       },
-      "created_at": "2026-12-20T09:26:02.808677+00:00"
+      "created_at": "2026-12-20T11:22:52.321047+00:00"
     },
     {
       "gap_id": "gap-6475fe44b5af",
@@ -129,7 +129,7 @@
         ],
         "metadata": {}
       },
-      "created_at": "2026-12-20T09:26:02.808694+00:00"
+      "created_at": "2026-12-20T11:22:52.321066+00:00"
     },
     {
       "gap_id": "gap-dd28ab3db7a5",
@@ -154,7 +154,7 @@
         ],
         "metadata": {}
       },
-      "created_at": "2026-12-20T09:26:02.808686+00:00"
+      "created_at": "2026-12-20T11:22:52.321056+00:00"
     }
   ],
   "plan": {
@@ -177,19 +177,19 @@
     "requires_approval": true,
     "status": "evaluated",
     "risk": "low",
-    "created_at": "2026-12-20T09:26:02.808746+00:00"
+    "created_at": "2026-12-20T11:22:52.321127+00:00"
   },
   "blocked_unapproved_execution": "no recorded approval matches approval_id",
   "approval": {
-    "approval_id": "appr-c1b40480fe87",
+    "approval_id": "appr-04b74327d5d7",
     "plan_id": "plan-9ad1c299e47b",
     "approved": true,
     "approver": "CLI user (--approve)",
     "reason": "explicit CLI approval for the offline demonstration",
-    "created_at": "2026-12-20T09:26:02.808798+00:00"
+    "created_at": "2026-12-20T11:22:52.321196+00:00"
   },
   "result": {
-    "experiment_id": "exp-6b8c5b8945c7",
+    "experiment_id": "exp-869d739561ce",
     "plan_id": "plan-9ad1c299e47b",
     "gap_id": "gap-29254817e76d",
     "name": "phase5_neural_probe",
@@ -236,13 +236,13 @@
     "consumed_tool_calls": 1,
     "consumed_tokens": 0,
     "consumed_duration_seconds": 1.0,
-    "created_at": "2026-12-20T09:26:02.808826+00:00",
-    "finished_at": "2026-12-20T09:26:02.820089+00:00"
+    "created_at": "2026-12-20T11:22:52.321224+00:00",
+    "finished_at": "2026-12-20T11:22:52.332674+00:00"
   },
   "evaluation": {
-    "evaluation_id": "eval-377d71bdb7be",
+    "evaluation_id": "eval-16a9fb63698b",
     "plan_id": "plan-9ad1c299e47b",
-    "experiment_id": "exp-6b8c5b8945c7",
+    "experiment_id": "exp-869d739561ce",
     "gap_id": "gap-29254817e76d",
     "outcome": "supported",
     "success": true,
@@ -262,7 +262,7 @@
     ],
     "next_action": "update_belief",
     "rationale": "Experiment 'phase5_neural_probe' returned verdict 'supported' with 7 evidence item(s).",
-    "created_at": "2026-12-20T09:26:02.820198+00:00"
+    "created_at": "2026-12-20T11:22:52.332801+00:00"
   },
   "status": {
     "gaps": 5,
@@ -328,7 +328,7 @@
             "duration_seconds": 15.0
           }
         },
-        "at": "2026-12-20T09:26:02.808725+00:00"
+        "at": "2026-12-20T11:22:52.321098+00:00"
       },
       {
         "event": "plan_proposed",
@@ -354,7 +354,7 @@
             "duration_seconds": 15.0
           }
         },
-        "at": "2026-12-20T09:26:02.808765+00:00"
+        "at": "2026-12-20T11:22:52.321149+00:00"
       },
       {
         "event": "approval_recorded",
@@ -380,13 +380,13 @@
             "duration_seconds": 15.0
           }
         },
-        "at": "2026-12-20T09:26:02.808810+00:00"
+        "at": "2026-12-20T11:22:52.321209+00:00"
       },
       {
         "event": "experiment_executed",
         "purpose": "Which claim is supportable: Phase 5 on-time deltas had different signs across workloads and seeds.",
         "result": {
-          "experiment_id": "exp-6b8c5b8945c7",
+          "experiment_id": "exp-869d739561ce",
           "name": "phase5_neural_probe",
           "success": true,
           "error": null,
@@ -408,7 +408,7 @@
             "duration_seconds": 14.0
           }
         },
-        "at": "2026-12-20T09:26:02.820166+00:00",
+        "at": "2026-12-20T11:22:52.332768+00:00",
         "consumed": {
           "experiments": 1,
           "tool_calls": 1,
@@ -420,7 +420,7 @@
         "event": "self_evaluation",
         "purpose": "self-evaluate the experiment against its hypothesis",
         "result": {
-          "evaluation_id": "eval-377d71bdb7be",
+          "evaluation_id": "eval-16a9fb63698b",
           "outcome": "supported",
           "next_action": "update_belief",
           "confidence_before": 0.45,
@@ -442,7 +442,7 @@
             "duration_seconds": 14.0
           }
         },
-        "at": "2026-12-20T09:26:02.820223+00:00"
+        "at": "2026-12-20T11:22:52.332822+00:00"
       }
     ]
   }

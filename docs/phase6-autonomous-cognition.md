@@ -1,6 +1,6 @@
 # Phase 6 — Autonomous Cognition
 
-- Generated: `2026-12-20T09:26:02.820229+00:00`
+- Generated: `2026-12-20T11:22:52.332827+00:00`
 - Task: Can adaptive-threshold LIF gating improve resource scheduling under admission overhead?
 - Confidence: `0.45`; evidence coverage: `0.55`
 - Approval flag: `True`
@@ -38,7 +38,7 @@ Steps:
 ## Approval gate
 
 - Unapproved execution attempt: `no recorded approval matches approval_id`
-- Approval: `appr-c1b40480fe87`
+- Approval: `appr-04b74327d5d7`
 - Approved: `True` by `CLI user (--approve)`
 - Reason: explicit CLI approval for the offline demonstration
 
@@ -79,8 +79,8 @@ Lessons:
 | gap_discovery | find knowledge gaps that could change the current conclusion | `{"gap_count": 5, "gap_ids": ["gap-29254817e76d", "gap-efbabf0a6e47", "gap-61bc45ebf5c0", "gap-6475fe44b5af", "gap-dd28ab3db7a5"], "kinds": ["conflicting_evidence", "missing_verification", "unresolved_question", "stalled_progress", "unverified_assumption"]}` |
 | plan_proposed | propose a research plan for gap-29254817e76d | `{"plan_id": "plan-9ad1c299e47b", "experiment": "phase5_neural_probe", "requires_approval": true}` |
 | approval_recorded | record an explicit user/host decision about a research plan | `{"plan_id": "plan-9ad1c299e47b", "approved": true, "approver": "CLI user (--approve)"}` |
-| experiment_executed | Which claim is supportable: Phase 5 on-time deltas had different signs across workloads and seeds. | `{"experiment_id": "exp-6b8c5b8945c7", "name": "phase5_neural_probe", "success": true, "error": null, "evidence_count": 7}` |
-| self_evaluation | self-evaluate the experiment against its hypothesis | `{"evaluation_id": "eval-377d71bdb7be", "outcome": "supported", "next_action": "update_belief", "confidence_before": 0.45, "confidence_after": 0.6}` |
+| experiment_executed | Which claim is supportable: Phase 5 on-time deltas had different signs across workloads and seeds. | `{"experiment_id": "exp-869d739561ce", "name": "phase5_neural_probe", "success": true, "error": null, "evidence_count": 7}` |
+| self_evaluation | self-evaluate the experiment against its hypothesis | `{"evaluation_id": "eval-16a9fb63698b", "outcome": "supported", "next_action": "update_belief", "confidence_before": 0.45, "confidence_after": 0.6}` |
 
 ## Findings
 
@@ -101,8 +101,10 @@ Lessons:
 `dsh_neuron.sidecar` exposes `autonomy_discover`, `autonomy_plan`,
 `autonomy_approve`, `autonomy_execute`, `autonomy_evaluate`, `autonomy_status`
 and `autonomy_experiments`.  `autonomy_execute` requires the `approval_id`
-returned by `autonomy_approve`; no autonomy tool is registered on the model-facing
-plugin surface yet.
+returned by `autonomy_approve`.  The DSH plugin registers `neuron_autonomy_*`
+tools; `neuron_autonomy_approve` (when approving) and
+`neuron_autonomy_execute` go through DSH's native user approval prompt.  The
+Python engine itself still has no self-approval path.
 
 ## Safety boundaries
 

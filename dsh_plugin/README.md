@@ -12,9 +12,10 @@ Real Cordis plugin for **DeepSeek Harness 0.2.1-rc.5**, built against the open-s
 - Counts tool calls and denies over-budget calls at `tools/pre-execute`.
 - Calls `decide` at `agent/turn-stopping`; optionally steers a verification step.
 - Runs the Python core as a JSON-lines sidecar (`python/dsh_neuron/sidecar.py`).
-- The sidecar also exposes `autonomy_*` operations for the Phase 6 demo, but no
-  model-facing autonomy tools are registered yet; approval must come from a
-  user/host surface.
+- The sidecar also exposes `autonomy_*` operations for Phase 6.
+- Registers Phase 6 autonomy tools (`neuron_autonomy_*`). Approving a research
+  plan and executing an experiment go through DSH's own user approval prompt;
+  the Python engine itself has no self-approval path.
 
 It does **not** read hidden chain-of-thought, mutate frozen requests, bypass DSH
 approval/sandbox, or alter DSH internals.
@@ -51,6 +52,13 @@ set `corePath` in the row config to `work/dsh-neuron`.
 | `neuron_complete` | Mark completion plus finished/unfinished parts. |
 | `neuron_decide` | Request `continue`/`stop`/`verify`/`ask_user`. |
 | `neuron_control` | Pause/resume/stop/reset globally or for this agent. |
+| `neuron_autonomy_discover` | Find knowledge gaps from current task state (read-only). |
+| `neuron_autonomy_plan` | Propose a research plan for a gap; requires approval before execution. |
+| `neuron_autonomy_approve` | Approve or reject a plan; approval requires DSH user approval. |
+| `neuron_autonomy_execute` | Execute a registered read-only experiment; requires approval id and DSH approval. |
+| `neuron_autonomy_evaluate` | Self-evaluate an experiment result. |
+| `neuron_autonomy_status` | Autonomy status: gaps, plans, approvals, experiments, budget, audit. |
+| `neuron_autonomy_experiments` | List registered read-only experiments. |
 
 ## Configuration
 

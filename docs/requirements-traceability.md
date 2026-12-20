@@ -15,7 +15,7 @@
 | §6 数据结构 | TaskContext / ReasoningBudget / CognitionState / GovernorDecision 指定字段 | `models.py`（含必要的扩展字段） | `tests/test_governor.py`、JSON 序列化测试 |
 | §7 建议目录 | core/reasoning/evaluation/memory/adapters/config/tests/README | 本仓库按 Python package 组织，见 README 映射；adapter 仅契约 | — |
 | §8 DSH 集成前置调查 | 版本/仓库/插件 manifest/工具/模型/上下文/记忆/生命周期/权限 | `docs/repo-structure-analysis.md`、`docs/dsh-plugin-interface-investigation.md`、`docs/integration-feasibility.md`；已拉取 DSH 0.2.1-rc.5 源码并核验 | 见 Phase 2 报告 |
-| §9 安全与自主权 | 不自主改源码/权限；有限循环；不绕过权限；外部写需授权；全局暂停/停止/日志 | 硬预算、不可扩预算、`pause/stop/resume`、`AuditLog`；无任何工具或权限执行能力；高风险确认标志 | `tests/test_governor.py`、`test_stop_controller.py` |
+| §9 安全与自主权 | 不自主改源码/权限；有限循环；不绕过权限；外部写需授权；全局暂停/停止/日志 | 硬预算、不可扩预算、`pause/stop/resume`、`AuditLog`；核心无文件/网络工具；Phase 6 只执行注册只读实验；插件审批/执行经 DSH 用户审批提示；高风险确认标志 | `tests/test_governor.py`、`test_stop_controller.py`、`test_autonomy.py`、`dsh_plugin/tests/plugin.test.mjs` |
 | §10 测试方案 | A–H 八个场景 | `experiments/baseline.py`（离线脚本轨迹）；`tests/test_governor.py`（逻辑级） | `tests/test_baseline.py`、`experiments/results/` |
 | §11 评估指标 | 质量、完成率、Token、模型调用、工具调用、延迟、重复率、过早停止率、验证成功率；需同集对比 Baseline/Governor | `evaluation/metrics.py`；`experiments/baseline.py`；`experiments/phase3_metrics.py` | `tests/test_evaluation.py`、`test_benchmark_metrics.py`、Phase 3 报告 |
 | §12 阶段 | Phase 1 核心调度器；Phase 2 Adapter；3 评估；4 记忆；5 仿生；6 自主 | Phase 1–4 已实现；Phase 5 已建立 LIF/自适应阈值/抑制的首轮合成实验；Phase 6 已实现首版（缺口发现、研究计划、审批门控、只读注册实验、自我评估） | `docs/phase2-adapter-report.md`、`phase3-evaluation.md`、`phase4-memory.md`、`phase5-neural-experiment.md`、`phase6-autonomous-cognition.md` |

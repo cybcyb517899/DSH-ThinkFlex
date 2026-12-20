@@ -52,10 +52,13 @@ const ctx = {
 }
 
 apply(ctx, config)
-assert.equal(tools.size, 8, 'registers exactly eight neuron tools')
+assert.equal(tools.size, 15, 'registers exactly fifteen neuron tools')
 for (const name of [
   'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
   'neuron_verify', 'neuron_complete', 'neuron_decide', 'neuron_control',
+  'neuron_autonomy_discover', 'neuron_autonomy_plan', 'neuron_autonomy_approve',
+  'neuron_autonomy_execute', 'neuron_autonomy_evaluate',
+  'neuron_autonomy_status', 'neuron_autonomy_experiments',
 ]) {
   assert.ok(tools.has(name), `registers ${name}`)
 }
@@ -237,6 +240,64 @@ const confirmed = await tools.get('neuron_control').execute({ action: 'confirm' 
 assert.equal(confirmed.session.requires_confirmation, false)
 const afterConfirm = await tools.get('neuron_status').execute({}, confirmExec)
 assert.equal(afterConfirm.completion.requires_confirmation, false)
+
+// 8. Phase 6 autonomy flow: discover -> plan -> DSH approval -> execute -> evaluate.
+const autonomyAgent = { id: 'agent-autonomy-test', cancel() {}, steer() {} }
+const autonomyExec = { agent: autonomyAgent }
+const discovered = await tools.get('neuron_autonomy_discover').execute({
+  task: 'Does adaptive threshold improve the on-time rate?',
+  unresolved_questions: ['Does adaptive threshold improve the on-time rate?'],
+  confidence: 0.4,
+  evidence_coverage: 0.4,
+}, autonomyExec)
+assert.ok(discovered.gaps.length > 0, 'discover returns knowledge gaps')
+const gapId = discovered.gaps[0].gap_id
+const planned = await tools.get('neuron_autonomy_plan').execute({ gap_id: gapId }, autonomyExec)
+assert.equal(planned.plan.requires_approval, true)
+assert.ok(planned.plan.suggested_experiment, 'plan names a registered experiment')
+const experimentName = planned.plan.suggested_experiment
+const experiments = await tools.get('neuron_autonomy_experiments').execute({}, autonomyExec)
+assert.ok(experiments.experiments.some(item => item.name === experimentName))
+const approveAsk = await preExecute({
+  name: 'neuron_autonomy_approve',
+  arguments: { plan_id: planned.plan.plan_id, approved: true },
+  agent: autonomyAgent,
+  callId: 'call-autonomy-approve',
+  signal: new AbortController().signal,
+}, async () => ({ kind: 'allow' }))
+assert.equal(approveAsk.kind, 'ask', 'approving a plan goes through DSH approval')
+const approved = await tools.get('neuron_autonomy_approve').execute({
+  plan_id: planned.plan.plan_id,
+  approved: true,
+  reason: 'test approval after DSH ask',
+}, autonomyExec)
+assert.equal(approved.approval.approved, true)
+const executeAsk = await preExecute({
+  name: 'neuron_autonomy_execute',
+  arguments: {
+    plan_id: planned.plan.plan_id,
+    approval_id: approved.approval.approval_id,
+    experiment: experimentName,
+  },
+  agent: autonomyAgent,
+  callId: 'call-autonomy-execute',
+  signal: new AbortController().signal,
+}, async () => ({ kind: 'allow' }))
+assert.equal(executeAsk.kind, 'ask', 'executing an experiment goes through DSH approval')
+const executed = await tools.get('neuron_autonomy_execute').execute({
+  plan_id: planned.plan.plan_id,
+  approval_id: approved.approval.approval_id,
+  experiment: experimentName,
+}, autonomyExec)
+assert.equal(executed.result.success, true)
+assert.ok(['supported', 'refuted', 'inconclusive'].includes(executed.result.output.verdict))
+const evaluated = await tools.get('neuron_autonomy_evaluate').execute({
+  result_id: executed.result.experiment_id,
+}, autonomyExec)
+assert.ok(['supported', 'refuted', 'inconclusive'].includes(evaluated.evaluation.outcome))
+const autonomyStatus = await tools.get('neuron_autonomy_status').execute({}, autonomyExec)
+assert.equal(autonomyStatus.experiments, 1)
+assert.equal(autonomyStatus.evaluations, 1)
 
 for (const dispose of disposers) dispose()
 console.log('plugin integration tests passed')
