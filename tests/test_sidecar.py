@@ -86,10 +86,18 @@ class SidecarTests(unittest.TestCase):
             {"id": 8, "op": "start", "key": "agent-2", "task": "请计算 17 乘以 24。"}
         )
         recorded = self.sidecar.handle(
-            {"id": 9, "op": "record", "key": "agent-2", "kind": "model_call", "tokens": 120}
+            {"id": 9, "op": "record", "key": "agent-2", "kind": "model_call", "tokens": 0}
         )
         self.assertTrue(recorded["ok"])
         budget = recorded["result"]["session"]["budget"]
+        self.assertEqual(budget["consumed_model_calls"], 1)
+        self.assertEqual(budget["consumed_tokens"], 0)
+
+        token_record = self.sidecar.handle(
+            {"id": 15, "op": "record", "key": "agent-2", "kind": "tokens", "tokens": 120}
+        )
+        self.assertTrue(token_record["ok"])
+        budget = token_record["result"]["session"]["budget"]
         self.assertEqual(budget["consumed_model_calls"], 1)
         self.assertEqual(budget["consumed_tokens"], 120)
 

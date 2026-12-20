@@ -310,18 +310,18 @@ print(decision.action, decision.stop_reason, decision.reason)
 ### 9.1 当前限制
 
 - **分类器/复杂度/置信度均为启发式**：关键词与结构特征，未在真实大规模任务集上校准；中英文覆盖有限。
-- **不是真实 LLM 对照**：Baseline 实验是离线脚本轨迹，不能当作真实模型统计。
+- **离线 Baseline 与真实模型对照是两套数据**：`experiments/baseline.py` 是确定性调度模拟；`experiments/real_model_eval.py` 是真实模型 A–H 对照（`headless` baseline profile vs `neuron-test` governor profile），结果目录 `experiments/results/real-model-final/`。
 - **预算依赖宿主准确上报**：`record_model_call(tokens)` 等需要调用方诚实上报；本库不拦截模型/工具；时间不会自动计时。
 - **无法在调用前精确知道 token**：可在 `admit_model_call` 做粗略预检，但实际消耗要等调用后记录。
-- **Phase 2 适配器已完成首版**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已使用本机 DSH 凭据完成真实模型 headless smoke（返回 `OK`，exit 0）。复杂任务的 Governor 效果评测仍待做。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
+- **Phase 2 适配器已完善**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已回填真实 token 用量、联动确认审批，并用真实模型完成 A–H 对照评测。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
 - **无持久记忆/学习**：Memory Engine 只有接口。
 - **无仿生神经元/自主认知**：Phase 5/6 未开始。
 - **隐藏推理不可见**：DSH 源码确认模型请求在进入 adapter 前被冻结，隐藏 reasoning 不暴露；Governor 只能基于可见消息/工具结果和显式验证信号进行重复/置信度判断。
-- **Token 用量尚未接入**：Plane 2 插件目前只按调用次数与 `maxTokens` 上限控制，尚未从 `agent/assistant-stream`/token-meter 回填实际 token 消耗。
+- **Token 用量已接入**：插件从 `agent/assistant-stream` 的 `usage` chunk 回填 `consumed_tokens`，并只对成功的 `assistant/message` 计入 `model_call`（传输失败/重试不耗尽成功调用预算）；真实 smoke 中 `neuron_status` 返回 `consumed_tokens=166`。
 
 ### 9.2 下一步（按任务书阶段）
 
-- **Phase 2 — DSH Adapter（已实现首版，继续完善）**：`dsh_plugin/` 已提供 Cordis bundle（8 个工具 + `agent/pre-step` / `agent/request` / `agent/turn-stopping` / `tools/pre-execute` 钩子 + Python sidecar）。下一步：回填实际 token 用量、完成真实模型的任务级 smoke、将确认动作与 DSH approval 完整联动，并评估 TS 移植。
+- **Phase 2 — DSH Adapter（已实现，剩余细节）**：`dsh_plugin/` 已提供 Cordis bundle（8 个工具 + `agent/pre-step` / `agent/request` / `agent/turn-stopping` / `tools/pre-execute` 钩子 + Python sidecar）。已完成：token 回填、真实模型 A–H 对照、确认动作与 DSH approval 联动。剩余：Web profile 下实测审批 UI、评估 TS 移植。
 - **Phase 3 — Evaluation**：同测试集、同模型路由、真实工具调用；记录 Baseline vs Governor 的全部指标。
 - **Phase 4 — Memory**：实现 Episodic/Semantic/Reasoning History，接入 DSH 的 session/storage 或 MCP。
 - **Phase 5 — Neural Engine**：LIF、自适应阈值、抑制机制。

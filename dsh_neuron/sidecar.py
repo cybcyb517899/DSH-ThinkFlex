@@ -125,6 +125,8 @@ class Sidecar:
                 kind = str(request.get("kind") or "")
                 if kind == "model_call":
                     session.record_model_call(int(request.get("tokens", 0) or 0))
+                elif kind == "tokens":
+                    session.record_tokens(int(request.get("tokens", 0) or 0))
                 elif kind == "tool_call":
                     session.record_tool_call(int(request.get("count", 1) or 1))
                 elif kind == "elapsed":

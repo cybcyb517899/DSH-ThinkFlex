@@ -31,6 +31,7 @@ export const Config = Schema.object({
   enforceModelBudget: Schema.boolean().default(true),
   enforceToolBudget: Schema.boolean().default(true),
   autoSteerVerification: Schema.boolean().default(false),
+  autoSteerConfirmation: Schema.boolean().default(false),
   pythonPath: Schema.string().default(process.env.DSH_NEURON_PYTHON || 'python'),
   corePath: Schema.string().default(''),
   defaultReasoningDepth: Schema.string().default(''),
@@ -67,12 +68,25 @@ function agentKey(exec) {
   return String(exec.agent.id)
 }
 
+function cleanJson(value) {
+  if (Array.isArray(value)) return value.map(cleanJson)
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [key, item] of Object.entries(value)) {
+      if (item === undefined) continue
+      out[key] = typeof item === 'number' && !Number.isFinite(item) ? null : cleanJson(item)
+    }
+    return out
+  }
+  return value
+}
+
 function compact(result) {
   if (!result) return null
   const s = result.session ?? {}
   const classification = s.classification ?? {}
-  return {
-    key: result.key ?? undefined,
+  return cleanJson({
+    key: result.key ?? null,
     session_id: s.session_id,
     task_type: classification.task_type,
     complexity_score: classification.complexity_score,
@@ -94,7 +108,7 @@ function compact(result) {
     verdict: result.verdict,
     rounds_count: Array.isArray(s.rounds) ? s.rounds.length : 0,
     evidence_count: Array.isArray(s.evidence) ? s.evidence.length : 0,
-  }
+  })
 }
 
 export function apply(ctx, rawConfig) {
@@ -111,6 +125,28 @@ export function apply(ctx, rawConfig) {
     logger: ctx.logger,
   })
   const activeControlledAgents = new Set()
+  const pendingUsageWrites = new Map()
+  const attemptUsage = new Map()
+
+  const trackUsageWrite = (key, promise) => {
+    const writes = pendingUsageWrites.get(key) ?? new Set()
+    pendingUsageWrites.set(key, writes)
+    const tracked = promise
+      .catch((error) => {
+        ctx.logger?.warn?.(`dsh-neuron: token usage record failed: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      .finally(() => {
+        writes.delete(tracked)
+        if (writes.size === 0) pendingUsageWrites.delete(key)
+      })
+    writes.add(tracked)
+  }
+
+  const flushUsageWrites = async (key) => {
+    const writes = pendingUsageWrites.get(key)
+    if (!writes || writes.size === 0) return
+    await Promise.allSettled([...writes])
+  }
 
   if (typeof ctx.effect === 'function') {
     ctx.effect(() => () => bridge.close())
@@ -138,6 +174,7 @@ export function apply(ctx, rawConfig) {
     output: JSON_OUTPUT,
     async execute(args, exec) {
       const key = options.requiresAgent === false ? 'global' : agentKey(exec)
+      await flushUsageWrites(key)
       return options.run(args ?? {}, key)
     },
   })
@@ -276,15 +313,19 @@ export function apply(ctx, rawConfig) {
 
   ctx.tools.register(tool({
     name: 'neuron_control',
-    description: 'Pause, resume, stop, or reset Governor control for this agent or globally.',
+    description: 'Pause, resume, stop, reset, or confirm Governor control for this agent or globally. '
+      + 'Use action "confirm" after the Governor asks for user confirmation on a high-error-cost task.',
     parameters: {
       action: {
         type: 'string',
         required: true,
-        enum: ['pause', 'resume', 'stop', 'reset', 'local_pause', 'local_resume', 'local_stop'],
+        enum: ['pause', 'resume', 'stop', 'reset', 'local_pause', 'local_resume', 'local_stop', 'confirm'],
       },
     },
     async run(args, key) {
+      if (args.action === 'confirm') {
+        return bridge.request({ op: 'confirmation', key, required: false })
+      }
       return bridge.request({ op: 'control', action: args.action, key })
     },
   }))
@@ -309,6 +350,9 @@ export function apply(ctx, rawConfig) {
     const key = String(payload.agent.id)
     if (!activeControlledAgents.has(key)) return callConfig
     try {
+      // Make sure usage reported by the previous model call is visible to this
+      // budget check; the stream end frame is asynchronous.
+      await flushUsageWrites(key)
       const status = await bridge.status(key)
       const budget = status.session?.budget
       if (!budget) return callConfig
@@ -318,7 +362,6 @@ export function apply(ctx, rawConfig) {
         payload.agent.cancel({ kind: 'hook', reason: `dsh-neuron: model-call budget exhausted (${usedCalls}/${maxCalls})` })
         return callConfig
       }
-      await bridge.request({ op: 'record', key, kind: 'model_call', tokens: 0 })
       const remaining = Math.max(0, Number(budget.max_output_tokens) - Number(budget.consumed_tokens))
       if (remaining > 0 && typeof callConfig.maxTokens === 'number' && callConfig.maxTokens > remaining) {
         return { ...callConfig, maxTokens: remaining }
@@ -333,6 +376,25 @@ export function apply(ctx, rawConfig) {
   ctx.on('tools/pre-execute', async (exec, next) => {
     const decision = await next()
     if (decision.kind !== 'allow') return decision
+    if (exec.name === 'neuron_control' && exec.agent && exec.arguments?.action === 'confirm') {
+      const key = String(exec.agent.id)
+      if (activeControlledAgents.has(key)) {
+        try {
+          const status = await bridge.status(key)
+          if (status.session?.requires_confirmation) {
+            return {
+              kind: 'ask',
+              reason: 'dsh-neuron: high-error-cost task requires user confirmation before it can be finalized.',
+              displayReason: {
+                en: 'The Cognitive Governor requires your confirmation before this task can be finalized.',
+              },
+            }
+          }
+        } catch (error) {
+          ctx.logger?.warn?.(`dsh-neuron: confirmation hook failed: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
     if (!config.enforceToolBudget || !exec.agent) return decision
     if (String(exec.name).startsWith('neuron_')) return decision
     const key = String(exec.agent.id)
@@ -358,10 +420,53 @@ export function apply(ctx, rawConfig) {
     }
   })
 
+  // Provider token usage is reported as a `usage` stream chunk and finalized
+  // with an `end` frame. Count a model call only when a successful
+  // `assistant/message` was committed; transport failures and retries must not
+  // exhaust the successful-call budget. Record the final output-token count once
+  // per successful attempt so it depletes the Governor budget.
+  ctx.on('agent/assistant-stream', (payload) => {
+    const agent = payload.agent
+    const frame = payload.frame
+    if (!agent || !frame) return
+    const attemptId = String(frame.attemptId)
+    if (frame.type === 'chunk') {
+      if (frame.chunk?.type === 'usage') {
+        attemptUsage.set(attemptId, frame.chunk.usage)
+      }
+      return
+    }
+    if (frame.type !== 'end') return
+    const usage = attemptUsage.get(attemptId)
+    attemptUsage.delete(attemptId)
+    const key = String(agent.id)
+    if (!activeControlledAgents.has(key)) return
+    const outputTokens = Number(usage?.outputTokens ?? 0)
+    const tokens = Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0
+    const succeeded = frame.outcome?.kind === 'committed'
+      && frame.outcome?.eventType === 'assistant/message'
+    if (succeeded) {
+      trackUsageWrite(key, bridge.request({
+        op: 'record',
+        key,
+        kind: 'model_call',
+        tokens,
+      }))
+    } else if (tokens > 0) {
+      trackUsageWrite(key, bridge.request({
+        op: 'record',
+        key,
+        kind: 'tokens',
+        tokens,
+      }))
+    }
+  })
+
   ctx.on('agent/turn-stopping', async (payload) => {
     const key = String(payload.agent.id)
     if (!activeControlledAgents.has(key)) return
     try {
+      await flushUsageWrites(key)
       const result = await bridge.request({ op: 'decide', key })
       const decision = result.decision ?? result.session?.last_decision
       if (!decision) return
@@ -373,6 +478,18 @@ export function apply(ctx, rawConfig) {
             text: 'The Cognitive Governor requires verification before completing this task. '
               + 'Collect concrete evidence (tool results or explicit checks) for the key claims, '
               + 'then record it with neuron_verify. Do not repeat the same unverified claim.',
+          }],
+          source: { kind: 'user' },
+        }))
+      }
+      if (config.autoSteerConfirmation && decision.action === 'ask_user'
+        && decision.requires_user_confirmation) {
+        payload.agent.steer(createUserMessage({
+          content: [{
+            type: 'text',
+            text: 'The Cognitive Governor is waiting for the user to confirm this high-error-cost result. '
+              + 'Call neuron_control with action "confirm" now. That call will go through DSH approval; '
+              + 'do not claim the task is finalized before the user approves it.',
           }],
           source: { kind: 'user' },
         }))

@@ -155,6 +155,18 @@ class GovernorSession:
         )
         return remaining
 
+    def record_tokens(self, tokens_used: int) -> dict[str, float]:
+        """Record provider-reported output tokens for an already-counted model call."""
+        self.governor.budget_manager.record_tokens(self.budget, tokens_used)
+        remaining = self.remaining_budget()
+        self._log(
+            "budget.tokens",
+            tokens_used=int(tokens_used),
+            consumed_tokens=self.budget.consumed_tokens,
+            remaining=remaining,
+        )
+        return remaining
+
     def record_tool_call(self, count: int = 1) -> dict[str, float]:
         self.governor.budget_manager.record_tool_call(self.budget, count)
         remaining = self.remaining_budget()

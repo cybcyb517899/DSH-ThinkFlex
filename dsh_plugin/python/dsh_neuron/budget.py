@@ -158,6 +158,10 @@ class BudgetManager:
         budget.consumed_model_calls += 1
         budget.consumed_tokens += max(0, int(tokens_used))
 
+    def record_tokens(self, budget: ReasoningBudget, tokens_used: int = 0) -> None:
+        """Add token usage reported by the provider without counting a new model call."""
+        budget.consumed_tokens += max(0, int(tokens_used))
+
     def record_tool_call(self, budget: ReasoningBudget, count: int = 1) -> None:
         budget.consumed_tool_calls += max(0, int(count))
 

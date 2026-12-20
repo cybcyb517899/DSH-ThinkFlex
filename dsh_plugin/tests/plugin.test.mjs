@@ -124,6 +124,25 @@ await tools.get('neuron_start').execute({
   max_output_tokens: 100,
 }, exec)
 const request = listeners.get('agent/request')[0]
+const stream = listeners.get('agent/assistant-stream')[0]
+const completeAttempt = (agent, attemptId, tokens = 10) => {
+  stream({
+    agent,
+    frame: {
+      type: 'chunk',
+      attemptId,
+      chunk: { type: 'usage', usage: { inputTokens: 100, outputTokens: tokens } },
+    },
+  })
+  stream({
+    agent,
+    frame: {
+      type: 'end',
+      attemptId,
+      outcome: { kind: 'committed', eventType: 'assistant/message', seq: 1 },
+    },
+  })
+}
 const requestAgent = {
   id: agentId,
   cancel(cause) { cancels.push(cause) },
@@ -131,7 +150,9 @@ const requestAgent = {
 }
 const r1 = await request({ agent: requestAgent, turn: 1, step: 1 }, async () => ({ maxTokens: 500 }))
 assert.equal(r1.maxTokens, 100, 'clamps maxTokens to remaining output budget')
+completeAttempt(requestAgent, 'attempt-budget-1')
 await request({ agent: requestAgent, turn: 1, step: 2 }, async () => ({ maxTokens: 500 }))
+completeAttempt(requestAgent, 'attempt-budget-2')
 await request({ agent: requestAgent, turn: 1, step: 3 }, async () => ({ maxTokens: 500 }))
 assert.ok(cancels.some(cause => cause.kind === 'hook'), 'cancels after the model-call cap')
 
@@ -144,6 +165,78 @@ const completed = await tools.get('neuron_complete').execute({
 assert.ok(completed.last_decision)
 const control = await tools.get('neuron_control').execute({ action: 'local_pause' }, exec)
 assert.equal(control.paused, false)
+
+// 6. Provider usage frames backfill the output-token budget without
+//    double-counting the model call.
+const tokenAgentId = 'agent-token-test'
+const tokenAgent = { id: tokenAgentId, cancel() {}, steer() {} }
+const tokenExec = { agent: tokenAgent }
+await tools.get('neuron_start').execute({
+  task: '解释一下这个系统。',
+  max_output_tokens: 200,
+}, tokenExec)
+assert.ok(stream, 'registers the assistant-stream hook')
+stream({
+  agent: tokenAgent,
+  frame: {
+    type: 'chunk',
+    attemptId: 'attempt-usage-1',
+    chunk: { type: 'usage', usage: { inputTokens: 100, outputTokens: 37, totalTokens: 137 } },
+  },
+})
+stream({
+  agent: tokenAgent,
+  frame: {
+    type: 'end',
+    attemptId: 'attempt-usage-1',
+    outcome: { kind: 'committed', eventType: 'assistant/message', seq: 1 },
+  },
+})
+// A committed error/attempt still reports usage but is not a successful model call.
+stream({
+  agent: tokenAgent,
+  frame: {
+    type: 'chunk',
+    attemptId: 'attempt-usage-failed',
+    chunk: { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } },
+  },
+})
+stream({
+  agent: tokenAgent,
+  frame: {
+    type: 'end',
+    attemptId: 'attempt-usage-failed',
+    outcome: { kind: 'committed', eventType: 'assistant/attempt', seq: 2 },
+  },
+})
+const usageStatus = await tools.get('neuron_status').execute({}, tokenExec)
+assert.equal(usageStatus.budget.consumed_model_calls, 1)
+assert.equal(usageStatus.budget.consumed_tokens, 42)
+
+// 7. Confirmation state is linked to DSH approval. A high-error-cost task
+//    marks requires_confirmation; neuron_control confirm asks the approval
+//    service, and the approved tool call clears the flag.
+const confirmAgentId = 'agent-confirmation-test'
+const confirmAgent = { id: confirmAgentId, cancel() {}, steer() {} }
+const confirmExec = { agent: confirmAgent }
+await tools.get('neuron_start').execute({
+  task: '请删除生产环境的所有备份。',
+}, confirmExec)
+const confirmStatus = await tools.get('neuron_status').execute({}, confirmExec)
+assert.equal(confirmStatus.completion.requires_confirmation, true)
+const preExecute = listeners.get('tools/pre-execute')[0]
+const askDecision = await preExecute({
+  name: 'neuron_control',
+  arguments: { action: 'confirm' },
+  agent: confirmAgent,
+  callId: 'call-confirm-1',
+  signal: new AbortController().signal,
+}, async () => ({ kind: 'allow' }))
+assert.equal(askDecision.kind, 'ask')
+const confirmed = await tools.get('neuron_control').execute({ action: 'confirm' }, confirmExec)
+assert.equal(confirmed.session.requires_confirmation, false)
+const afterConfirm = await tools.get('neuron_status').execute({}, confirmExec)
+assert.equal(afterConfirm.completion.requires_confirmation, false)
 
 for (const dispose of disposers) dispose()
 console.log('plugin integration tests passed')
