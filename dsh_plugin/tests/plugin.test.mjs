@@ -1,0 +1,149 @@
+/**
+ * Integration-style test for the DSH plugin without a live model.
+ *
+ * It imports the real plugin module (real defineTool / schemastery from the
+ * installed DSH), registers the tools on a mock Cordis context, invokes the
+ * real hooks, and drives the real Python sidecar.  No DSH process or model
+ * credential is required.
+ *
+ * Run after installing/copying this bundle into a profile (so that the DSH
+ * peer packages resolve), from the plugin directory:
+ *   node tests/plugin.test.mjs
+ */
+import assert from 'node:assert/strict'
+import { apply } from '../lib/index.js'
+
+const config = {
+  enabled: true,
+  autostart: true,
+  enforceModelBudget: true,
+  enforceToolBudget: true,
+  autoSteerVerification: false,
+  pythonPath: process.env.DSH_NEURON_PYTHON || 'python',
+  corePath: '',
+  defaultReasoningDepth: '',
+  defaultBudgetLevel: '',
+  timeoutMs: 30_000,
+}
+
+const tools = new Map()
+const listeners = new Map()
+const disposers = []
+const logger = {
+  info: () => {},
+  warn: (...args) => console.error(...args),
+}
+const ctx = {
+  logger,
+  tools: {
+    register(definition) {
+      tools.set(definition.name, definition)
+      return () => tools.delete(definition.name)
+    },
+  },
+  on(name, handler) {
+    if (!listeners.has(name)) listeners.set(name, [])
+    listeners.get(name).push(handler)
+  },
+  effect(factory) {
+    const dispose = factory()
+    if (typeof dispose === 'function') disposers.push(dispose)
+  },
+}
+
+apply(ctx, config)
+assert.equal(tools.size, 8, 'registers exactly eight neuron tools')
+for (const name of [
+  'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
+  'neuron_verify', 'neuron_complete', 'neuron_decide', 'neuron_control',
+]) {
+  assert.ok(tools.has(name), `registers ${name}`)
+}
+
+const agentId = 'agent-test-1'
+const cancels = []
+const fakeAgent = {
+  id: agentId,
+  cancel(cause) { cancels.push(cause) },
+}
+const exec = { agent: fakeAgent }
+
+// 1. A user message auto-starts a governor session.
+const preStep = listeners.get('agent/pre-step')[0]
+let nextCalled = false
+const decision = await preStep({
+  agent: fakeAgent,
+  messages: [{
+    role: 'user',
+    source: { kind: 'user' },
+    content: [{ type: 'text', text: '核实 AcmeDB 的最新版本号并给出官方发布页链接。' }],
+  }],
+  turn: 1,
+  step: 1,
+  signal: new AbortController().signal,
+}, async () => {
+  nextCalled = true
+  return { kind: 'enter', messages: [] }
+})
+assert.equal(nextCalled, true, 'pre-step delegates downstream')
+assert.equal(decision.kind, 'enter')
+
+const status = await tools.get('neuron_status').execute({}, exec)
+assert.ok(status.session_id, 'auto-start created a session')
+assert.equal(status.task_type, 'research')
+
+// 2. Round + evidence + verification flow.
+const round = await tools.get('neuron_round').execute({
+  text: '查询官方发布页，得到版本 2.4.1。',
+  new_evidence: ['官方发布页显示 2.4.1'],
+  conclusion: '2.4.1',
+}, exec)
+assert.equal(round.verdict.classification, 'new_information')
+
+const evidence = await tools.get('neuron_evidence').execute({
+  items: [{ source: 'official-release-page', claim: '2.4.1', reliability: 1 }],
+}, exec)
+assert.equal(evidence.evidence_count, 1)
+
+// 3. Tool budget: one call allowed, the second denied by tools/pre-execute.
+await tools.get('neuron_start').execute({
+  task: '对这个大型代码库做一次安全审计。',
+  max_tool_calls: 1,
+}, exec)
+const preTool = listeners.get('tools/pre-execute')[0]
+const firstTool = await preTool({ name: 'read_file', agent: fakeAgent }, async () => ({ kind: 'allow' }))
+assert.equal(firstTool.kind, 'allow')
+const secondTool = await preTool({ name: 'read_file', agent: fakeAgent }, async () => ({ kind: 'allow' }))
+assert.equal(secondTool.kind, 'deny')
+assert.match(secondTool.reason, /tool-call budget exhausted/)
+
+// 4. Model budget: clamp maxTokens and cancel at the call cap.
+await tools.get('neuron_start').execute({
+  task: '解释一下这个系统。',
+  max_model_calls: 2,
+  max_output_tokens: 100,
+}, exec)
+const request = listeners.get('agent/request')[0]
+const requestAgent = {
+  id: agentId,
+  cancel(cause) { cancels.push(cause) },
+  steer() {},
+}
+const r1 = await request({ agent: requestAgent, turn: 1, step: 1 }, async () => ({ maxTokens: 500 }))
+assert.equal(r1.maxTokens, 100, 'clamps maxTokens to remaining output budget')
+await request({ agent: requestAgent, turn: 1, step: 2 }, async () => ({ maxTokens: 500 }))
+await request({ agent: requestAgent, turn: 1, step: 3 }, async () => ({ maxTokens: 500 }))
+assert.ok(cancels.some(cause => cause.kind === 'hook'), 'cancels after the model-call cap')
+
+// 5. Control + decide + complete.
+const completed = await tools.get('neuron_complete').execute({
+  completed: true,
+  completed_parts: ['explained'],
+  unfinished_parts: [],
+}, exec)
+assert.ok(completed.last_decision)
+const control = await tools.get('neuron_control').execute({ action: 'local_pause' }, exec)
+assert.equal(control.paused, false)
+
+for (const dispose of disposers) dispose()
+console.log('plugin integration tests passed')

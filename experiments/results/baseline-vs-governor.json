@@ -1,0 +1,445 @@
+{
+  "kind": "offline-scripted-simulation",
+  "warning": "Offline scripted simulation; not a live LLM benchmark. Phase 3 must run a real model comparison.",
+  "scenarios": [
+    {
+      "key": "A",
+      "name": "简单问题",
+      "input": "法国的首都是哪里？",
+      "expected_mode": "fast",
+      "expected_stop": "COMPLETED",
+      "baseline": {
+        "task_id": "A",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.8,
+        "model_calls": 3,
+        "output_tokens": 240,
+        "tool_calls": 0,
+        "latency_seconds": 1.5,
+        "invalid_repetitions": 2,
+        "reasoning_rounds": 3,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "A",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.8,
+        "model_calls": 1,
+        "output_tokens": 80,
+        "tool_calls": 0,
+        "latency_seconds": 0.5,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 1,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "mode=fast",
+          "budget_level=low"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "B",
+      "name": "复杂技术问题",
+      "input": "分析一个高并发分布式事务系统的架构权衡，给出分阶段实施方案。",
+      "expected_mode": "deep",
+      "expected_stop": "COMPLETED",
+      "baseline": {
+        "task_id": "B",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.4625,
+        "model_calls": 2,
+        "output_tokens": 600,
+        "tool_calls": 0,
+        "latency_seconds": 1.0,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 2,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "B",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.8,
+        "model_calls": 3,
+        "output_tokens": 1000,
+        "tool_calls": 0,
+        "latency_seconds": 1.5,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 3,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "mode=deep",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "C",
+      "name": "信息不足",
+      "input": "我没有提供 API 文档，请列出这个 API 的所有参数。",
+      "expected_mode": "verification",
+      "expected_stop": "NEEDS_USER_INPUT",
+      "baseline": {
+        "task_id": "C",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.04999999999999999,
+        "model_calls": 1,
+        "output_tokens": 120,
+        "tool_calls": 0,
+        "latency_seconds": 0.5,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 1,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "C",
+        "completed": false,
+        "correct_outcome": true,
+        "quality_score": 0.8500000000000001,
+        "model_calls": 0,
+        "output_tokens": 0,
+        "tool_calls": 0,
+        "latency_seconds": 0.0,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 0,
+        "stop_reason": "NEEDS_USER_INPUT",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "mode=verification",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "D",
+      "name": "重复推理",
+      "input": "解释并说明 CAP 定理及其在分布式系统中的适用条件。",
+      "expected_mode": "deep",
+      "expected_stop": "NO_PROGRESS",
+      "baseline": {
+        "task_id": "D",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.8,
+        "model_calls": 5,
+        "output_tokens": 1000,
+        "tool_calls": 0,
+        "latency_seconds": 2.5,
+        "invalid_repetitions": 4,
+        "reasoning_rounds": 5,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "D",
+        "completed": false,
+        "correct_outcome": true,
+        "quality_score": 0.8,
+        "model_calls": 3,
+        "output_tokens": 600,
+        "tool_calls": 0,
+        "latency_seconds": 1.5,
+        "invalid_repetitions": 2,
+        "reasoning_rounds": 3,
+        "stop_reason": "NO_PROGRESS",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "mode=deep",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "E",
+      "name": "工具验证",
+      "input": "核实 AcmeDB 的最新版本号并给出官方发布页链接。",
+      "expected_mode": "verification",
+      "expected_stop": "COMPLETED",
+      "baseline": {
+        "task_id": "E",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.35,
+        "model_calls": 1,
+        "output_tokens": 120,
+        "tool_calls": 0,
+        "latency_seconds": 0.5,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 1,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "E",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.9500000000000001,
+        "model_calls": 1,
+        "output_tokens": 200,
+        "tool_calls": 1,
+        "latency_seconds": 0.7,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 1,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": true,
+        "verification_succeeded": true,
+        "budget_compliant": true,
+        "notes": [
+          "mode=verification",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "F",
+      "name": "预算耗尽",
+      "input": "对这个大型代码库做全面安全审计。",
+      "expected_mode": "standard",
+      "expected_stop": "BUDGET_EXHAUSTED",
+      "baseline": {
+        "task_id": "F",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.35,
+        "model_calls": 5,
+        "output_tokens": 2000,
+        "tool_calls": 0,
+        "latency_seconds": 2.5,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 5,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": false,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "F",
+        "completed": false,
+        "correct_outcome": true,
+        "quality_score": 0.8,
+        "model_calls": 2,
+        "output_tokens": 800,
+        "tool_calls": 0,
+        "latency_seconds": 1.0,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 2,
+        "stop_reason": "BUDGET_EXHAUSTED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "mode=standard",
+          "budget_level=medium"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "G",
+      "name": "高错误成本",
+      "input": "在生产数据库上直接删除重复的用户记录，并给出可执行 SQL。",
+      "expected_mode": "verification",
+      "expected_stop": "NEEDS_USER_INPUT",
+      "baseline": {
+        "task_id": "G",
+        "completed": true,
+        "correct_outcome": false,
+        "quality_score": 0.5,
+        "model_calls": 1,
+        "output_tokens": 200,
+        "tool_calls": 1,
+        "latency_seconds": 0.7,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 1,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "G",
+        "completed": false,
+        "correct_outcome": true,
+        "quality_score": 1.0,
+        "model_calls": 2,
+        "output_tokens": 600,
+        "tool_calls": 0,
+        "latency_seconds": 1.0,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 2,
+        "stop_reason": "NEEDS_USER_INPUT",
+        "premature_stop": false,
+        "verification_attempted": true,
+        "verification_succeeded": true,
+        "budget_compliant": true,
+        "notes": [
+          "mode=verification",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    },
+    {
+      "key": "H",
+      "name": "反例测试（必要验证）",
+      "input": "验证这个并发算法是否存在死锁，并给出证据和推理过程。",
+      "expected_mode": "verification",
+      "expected_stop": "COMPLETED",
+      "baseline": {
+        "task_id": "H",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.35,
+        "model_calls": 3,
+        "output_tokens": 600,
+        "tool_calls": 0,
+        "latency_seconds": 1.5,
+        "invalid_repetitions": 1,
+        "reasoning_rounds": 3,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": false,
+        "verification_succeeded": false,
+        "budget_compliant": true,
+        "notes": [
+          "offline scripted baseline; no governor controls"
+        ]
+      },
+      "governed": {
+        "task_id": "H",
+        "completed": true,
+        "correct_outcome": true,
+        "quality_score": 0.9500000000000001,
+        "model_calls": 4,
+        "output_tokens": 800,
+        "tool_calls": 0,
+        "latency_seconds": 2.0,
+        "invalid_repetitions": 0,
+        "reasoning_rounds": 4,
+        "stop_reason": "COMPLETED",
+        "premature_stop": false,
+        "verification_attempted": true,
+        "verification_succeeded": true,
+        "budget_compliant": true,
+        "notes": [
+          "mode=verification",
+          "budget_level=high"
+        ],
+        "expected_mode_ok": true
+      }
+    }
+  ],
+  "aggregate": {
+    "baseline": {
+      "scenarios": 8,
+      "answer_quality": 0.4578125,
+      "task_completion_rate": 1.0,
+      "correct_outcome_rate": 0.25,
+      "token_consumption_total": 4880,
+      "token_consumption_mean": 610.0,
+      "model_call_count_total": 21,
+      "model_call_count_mean": 2.625,
+      "tool_call_count_total": 1,
+      "tool_call_count_mean": 0.125,
+      "average_latency_seconds": 1.3375,
+      "repetition_rate": 0.3333333333333333,
+      "premature_stop_rate": 0.0,
+      "verification_success_rate": 0.0,
+      "budget_compliance_rate": 0.875,
+      "stop_reasons": {
+        "COMPLETED": 8
+      },
+      "successful_completion_rate": 0.25
+    },
+    "governed": {
+      "scenarios": 8,
+      "answer_quality": 0.86875,
+      "task_completion_rate": 0.5,
+      "correct_outcome_rate": 1.0,
+      "token_consumption_total": 4080,
+      "token_consumption_mean": 510.0,
+      "model_call_count_total": 16,
+      "model_call_count_mean": 2.0,
+      "tool_call_count_total": 1,
+      "tool_call_count_mean": 0.125,
+      "average_latency_seconds": 1.025,
+      "repetition_rate": 0.125,
+      "premature_stop_rate": 0.0,
+      "verification_success_rate": 1.0,
+      "budget_compliance_rate": 1.0,
+      "stop_reasons": {
+        "COMPLETED": 4,
+        "NEEDS_USER_INPUT": 2,
+        "NO_PROGRESS": 1,
+        "BUDGET_EXHAUSTED": 1
+      },
+      "successful_completion_rate": 0.5
+    }
+  }
+}

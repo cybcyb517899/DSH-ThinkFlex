@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+node_modules/
+dsh_plugin/node_modules/
+dsh_plugin/python/**/__pycache__/
+*.log
+.DS_Store

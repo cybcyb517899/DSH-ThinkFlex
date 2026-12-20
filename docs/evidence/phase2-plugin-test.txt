@@ -1,0 +1,19 @@
+Plugin integration test
+=======================
+
+Command (run from the installed plugin directory inside the DSH test profile):
+  node tests/plugin.test.mjs
+
+Output:
+  plugin integration tests passed
+  governor sidecar stopped (exit 0)
+
+Coverage:
+  - registers exactly eight neuron_* tools via real defineTool/schemastery
+  - agent/pre-step auto-starts the Governor session on a real source.kind=user message
+  - neuron_round / neuron_evidence / neuron_verify flow reaches the Python sidecar
+  - tools/pre-execute allows one tool call and denies the second at the user cap
+  - agent/request clamps maxTokens to remaining output budget and cancels at the model-call cap
+  - neuron_complete / neuron_control work
+
+Python unit tests: 137 tests, OK (test-output.txt).

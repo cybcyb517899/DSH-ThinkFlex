@@ -1,0 +1,19 @@
+Phase 2 real-DSH validation evidence
+===================================
+
+DSH version: 0.2.1-rc.5
+Profile: neuron-test
+Plugin bundle: dsh-neuron-governor (dsh_plugin/)
+Session: session-76f049a4-5378-4617-9f0a-3ca2637732fb
+Session log:
+  C:\Users\c'y'b\.dsh\sessions\--E-~65B0~5EFA~6587~4EF6~5939-PROJECT-BACKUP-20261105-0407--\session-76f049a4-5378-4617-9f0a-3ca2637732fb\session.v4.jsonl.zstd
+Event: request/header, seq 12
+Tool count: 33
+Neuron tools present in the real model request header:
+  neuron_complete, neuron_control, neuron_decide, neuron_evidence,
+  neuron_round, neuron_start, neuron_status, neuron_verify
+
+This proves the Cordis bundle loaded in a real DSH process and registered its
+model-facing tools. The subsequent model request failed with MISSING_CREDENTIAL
+because this launch environment had no DEEPSEEK_API_KEY; the failure was not a
+plugin load or tool-registration failure.

@@ -1,0 +1,77 @@
+# DSH Neuron Cognitive Governor — Phase 1 default policy.
+# All fields are optional; missing fields fall back to the built-in defaults.
+version: 1
+
+complexity:
+  # Initial heuristic from the specification; calibrate on the evaluation set.
+  weights:
+    logical_depth: 0.25
+    information_uncertainty: 0.20
+    dependency_count: 0.20
+    error_cost: 0.20
+    verification_need: 0.15
+  # Score thresholds that select the budget level.
+  levels:
+    low_max: 0.35
+    medium_max: 0.60
+    high_max: 0.80
+
+mode_selection:
+  verification_need_threshold: 0.60
+  verification_error_cost_threshold: 0.70
+  verification_uncertainty_threshold: 0.70
+  deep_complexity_threshold: 0.60
+  standard_complexity_threshold: 0.35
+
+# Per-level hard limits.  A user hard cap supplied at start_task() may lower
+# these values but can never raise them.  Budgets are never expanded by the
+# model itself.
+budgets:
+  low:
+    max_model_calls: 2
+    max_output_tokens: 1200
+    max_tool_calls: 1
+    max_duration_seconds: 60
+    max_retries: 0
+  medium:
+    max_model_calls: 4
+    max_output_tokens: 4000
+    max_tool_calls: 3
+    max_duration_seconds: 180
+    max_retries: 1
+  high:
+    max_model_calls: 8
+    max_output_tokens: 12000
+    max_tool_calls: 8
+    max_duration_seconds: 600
+    max_retries: 2
+  critical:
+    max_model_calls: 12
+    max_output_tokens: 20000
+    max_tool_calls: 12
+    max_duration_seconds: 900
+    max_retries: 2
+
+repetition:
+  # Rounds above this similarity with no new fact/evidence/constraint are
+  # invalid repetitions.  A single similar round never stops work.
+  similarity_threshold: 0.85
+  no_progress_threshold: 2
+  summary_max_chars: 240
+
+confidence:
+  expected_evidence: 3
+  weights:
+    evidence_coverage: 0.45
+    verified_fraction: 0.45
+    conflict_avoidance: 0.10
+  assumption_penalty: 0.15
+  external_info_penalty: 0.20
+
+stop:
+  # Evidence may close a task only above both thresholds.
+  evidence_sufficiency_confidence: 0.85
+  evidence_sufficiency_coverage: 0.60
+  # Error cost at/above this threshold requests user confirmation before the
+  # final high-risk action (external writes, deletion, release, ...).
+  confirmation_error_cost_threshold: 0.70

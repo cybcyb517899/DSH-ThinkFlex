@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run Python tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m unittest discover -s tests -v
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify embedded Python copy is in sync
+        run: |
+          node dsh_plugin/scripts/sync-python.mjs
+          git diff --exit-code -- dsh_plugin/python
+      - name: Install DSH peer packages for tests
+        working-directory: dsh_plugin
+        run: npm install --no-audit --no-fund
+      - name: Run plugin integration test
+        working-directory: dsh_plugin
+        env:
+          DSH_NEURON_PYTHON: python3
+        run: node tests/plugin.test.mjs

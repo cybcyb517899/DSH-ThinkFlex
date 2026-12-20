@@ -1,0 +1,243 @@
+"""JSON-lines sidecar exposing the Phase 1 governor to a DSH plugin.
+
+The DSH plugin (Node/Cordis) communicates with this process over stdin/stdout,
+one JSON object per line.  This file intentionally has no third-party
+dependencies so it can run anywhere the Python core already runs.
+
+Request shape:  {"id": 1, "op": "start", "key": "agent-123", ...}
+Response shape: {"id": 1, "ok": true, "result": {...}}
+                {"id": 1, "ok": false, "error": "..."}
+"""
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any, Mapping, Optional
+
+from . import __version__
+from .confidence import EvidenceItem
+from .governor import Governor
+
+SIDECAR_PROTOCOL_VERSION = 1
+
+
+class Sidecar:
+    """Stateful dispatcher; kept separate from stdin/stdout for tests."""
+
+    def __init__(self, governor: Optional[Governor] = None) -> None:
+        self.governor = governor or Governor()
+        self.sessions: dict[str, Any] = {}
+        self.by_session_id: dict[str, str] = {}
+
+    # ------------------------------------------------------------------ helpers
+    def _get(self, key: Optional[str]) -> Any:
+        if not key:
+            raise ValueError("missing session key")
+        session = self.sessions.get(str(key))
+        if session is None:
+            raise KeyError(f"unknown session key: {key!r}")
+        return session
+
+    @staticmethod
+    def _snapshot(session: Any) -> dict[str, Any]:
+        return session.to_dict()
+
+    def _result_for(self, session: Any) -> dict[str, Any]:
+        return {
+            "session": self._snapshot(session),
+            "decision": session.last_decision.to_dict() if session.last_decision else None,
+        }
+
+    def _start(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        key = str(request.get("key") or "").strip()
+        if not key:
+            raise ValueError("start requires a non-empty key")
+        task_text = request.get("task")
+        if not isinstance(task_text, str) or not task_text.strip():
+            raise ValueError("start requires a non-empty task string")
+        session = self.governor.start_task(
+            task_text,
+            hints=request.get("hints") or {},
+            user_limits=request.get("user_limits") or {},
+            user_preferences=request.get("user_preferences") or {},
+        )
+        self.sessions[key] = session
+        self.by_session_id[session.session_id] = key
+        result = self._result_for(session)
+        result["key"] = key
+        result["mode"] = session.mode.value
+        result["budget_level"] = session.budget_level.value
+        result["controller_plan"] = session.controller.plan().to_dict()
+        result["initial_decision"] = (
+            session.initial_decision.to_dict() if session.initial_decision else None
+        )
+        return result
+
+    def _round(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        session = self._get(request.get("key"))
+        verdict = session.observe_round(
+            str(request.get("text") or ""),
+            new_facts=request.get("new_facts") or [],
+            new_evidence=request.get("new_evidence") or [],
+            new_constraints=request.get("new_constraints") or [],
+            conclusion=request.get("conclusion"),
+            conclusion_changed=bool(request.get("conclusion_changed", False)),
+            purpose=str(request.get("purpose") or "explore"),
+            verification_added=bool(request.get("verification_added", False)),
+            progress_signal=bool(request.get("progress_signal", False)),
+            subgoals_completed=request.get("subgoals_completed"),
+            subgoals_total=request.get("subgoals_total"),
+            model_self_confidence=request.get("model_self_confidence"),
+            summary=request.get("summary"),
+        )
+        result = self._result_for(session)
+        result["verdict"] = {
+            "round_index": verdict.round_index,
+            "similarity_to_previous": verdict.similarity_to_previous,
+            "max_similarity": verdict.max_similarity,
+            "classification": verdict.classification.value,
+            "has_new_information": verdict.has_new_information,
+            "effective_progress": verdict.effective_progress,
+            "consecutive_no_progress": verdict.consecutive_no_progress,
+            "summary": verdict.summary,
+            "reason": verdict.reason,
+        }
+        return result
+
+    # ---------------------------------------------------------------- dispatch
+    def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        op = str(request.get("op") or "")
+        try:
+            if op == "ping":
+                result: Any = {"protocol": SIDECAR_PROTOCOL_VERSION, "version": __version__}
+            elif op == "start":
+                result = self._start(request)
+            elif op == "status":
+                result = self._result_for(self._get(request.get("key")))
+            elif op == "decide":
+                session = self._get(request.get("key"))
+                session.decide()
+                result = self._result_for(session)
+            elif op == "round":
+                result = self._round(request)
+            elif op == "record":
+                session = self._get(request.get("key"))
+                kind = str(request.get("kind") or "")
+                if kind == "model_call":
+                    session.record_model_call(int(request.get("tokens", 0) or 0))
+                elif kind == "tool_call":
+                    session.record_tool_call(int(request.get("count", 1) or 1))
+                elif kind == "elapsed":
+                    session.record_elapsed(float(request.get("seconds", 0.0) or 0.0))
+                elif kind == "retry":
+                    session.record_retry()
+                else:
+                    raise ValueError(f"unknown record kind: {kind!r}")
+                result = self._result_for(session)
+            elif op == "evidence":
+                session = self._get(request.get("key"))
+                raw_items = request.get("items") or []
+                items = [
+                    EvidenceItem(
+                        source=str(item.get("source", "unknown")),
+                        claim=str(item.get("claim", "")),
+                        reliability=float(item.get("reliability", 0.5)),
+                        independent=bool(item.get("independent", True)),
+                    )
+                    for item in raw_items
+                ]
+                session.set_evidence(items)
+                result = self._result_for(session)
+            elif op == "verification":
+                session = self._get(request.get("key"))
+                session.record_verification(
+                    total_key_steps=int(request.get("total_key_steps", 0) or 0),
+                    verified_key_steps=int(request.get("verified_key_steps", 0) or 0),
+                    conflicts=int(request.get("conflicts", 0) or 0),
+                    unresolved_assumptions=request.get("unresolved_assumptions") or [],
+                    unresolved_questions=request.get("unresolved_questions") or [],
+                    external_info_needed=bool(request.get("external_info_needed", False)),
+                    model_self_confidence=request.get("model_self_confidence"),
+                )
+                result = self._result_for(session)
+            elif op == "complete":
+                session = self._get(request.get("key"))
+                session.mark_completed(
+                    bool(request.get("completed", True)),
+                    completed_parts=request.get("completed_parts") or [],
+                    unfinished_parts=request.get("unfinished_parts") or [],
+                )
+                result = self._result_for(session)
+            elif op == "user_input":
+                session = self._get(request.get("key"))
+                session.mark_needs_user_input(str(request.get("reason") or ""))
+                result = self._result_for(session)
+            elif op == "tool_failed":
+                session = self._get(request.get("key"))
+                session.mark_tool_failed(str(request.get("reason") or ""))
+                result = self._result_for(session)
+            elif op == "safety":
+                session = self._get(request.get("key"))
+                session.mark_safety_violation(str(request.get("reason") or ""))
+                result = self._result_for(session)
+            elif op == "confirmation":
+                session = self._get(request.get("key"))
+                session.mark_requires_confirmation(bool(request.get("required", True)))
+                result = self._result_for(session)
+            elif op == "control":
+                action = str(request.get("action") or "")
+                key = request.get("key")
+                if action == "pause":
+                    self.governor.pause()
+                elif action == "resume":
+                    self.governor.resume()
+                elif action == "stop":
+                    self.governor.stop()
+                elif action == "reset":
+                    self.governor.reset_controls()
+                elif action == "local_pause":
+                    self._get(key).local_pause()
+                elif action == "local_resume":
+                    self._get(key).local_resume()
+                elif action == "local_stop":
+                    self._get(key).local_stop()
+                else:
+                    raise ValueError(f"unknown control action: {action!r}")
+                result = {"paused": self.governor.paused, "stopped": self.governor.stopped}
+            elif op == "shutdown":
+                result = {"shutdown": True}
+            else:
+                raise ValueError(f"unknown op: {op!r}")
+        except Exception as error:  # never let one bad request kill the bridge
+            return {"id": request.get("id"), "ok": False, "error": f"{type(error).__name__}: {error}"}
+        return {"id": request.get("id"), "ok": True, "result": result}
+
+    # ------------------------------------------------------------------ loop
+    def loop(self) -> None:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                request = json.loads(line)
+            except json.JSONDecodeError as error:
+                response = {"id": None, "ok": False, "error": f"JSONDecodeError: {error}"}
+            else:
+                if not isinstance(request, dict):
+                    response = {"id": None, "ok": False, "error": "request must be a JSON object"}
+                else:
+                    response = self.handle(request)
+            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+            if response.get("ok") and isinstance(response.get("result"), dict):
+                if response["result"].get("shutdown"):
+                    return
+
+
+def main() -> int:
+    Sidecar().loop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

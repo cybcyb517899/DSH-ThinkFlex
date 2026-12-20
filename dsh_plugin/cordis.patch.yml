@@ -1,0 +1,6 @@
+# Adds the Cognitive Governor as an outer-layer scheduler.
+# The Python sidecar copy lives in ./python and is spawned by lib/bridge.js.
+# Set corePath in your profile patch only if you want to use an external core.
+- insert:
+    - id: dsh-neuron
+      name: dsh-neuron-governor

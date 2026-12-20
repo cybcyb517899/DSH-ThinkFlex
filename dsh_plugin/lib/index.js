@@ -1,0 +1,384 @@
+/**
+ * DSH Neuron Cognitive Governor — real Cordis plugin for DSH 0.2.1-rc.5.
+ *
+ * Verified against the open-source deepseek-harness tag dsh-v0.2.1-rc.5
+ * (commit b830ec950faba0a46dda564be3e2d854afed94f1).
+ *
+ * The plugin is a thin outer-layer scheduler:
+ *  - registers model-facing governor tools on ctx.tools;
+ *  - observes agent/pre-step and agent/request;
+ *  - enforces tool/model budgets at DSH's own extension points;
+ *  - optionally steers at agent/turn-stopping for a required verification.
+ *
+ * It does NOT read hidden chain-of-thought and does not bypass DSH's
+ * sandbox/approval system.
+ */
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import Schema from '@deepseek-ai/schemastery'
+import { GovernorBridge } from './bridge.js'
+
+export const name = 'dsh-neuron'
+export const inject = ['tools']
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+
+export const Config = Schema.object({
+  enabled: Schema.boolean().default(true),
+  autostart: Schema.boolean().default(true),
+  enforceModelBudget: Schema.boolean().default(true),
+  enforceToolBudget: Schema.boolean().default(true),
+  autoSteerVerification: Schema.boolean().default(false),
+  pythonPath: Schema.string().default(process.env.DSH_NEURON_PYTHON || 'python'),
+  corePath: Schema.string().default(''),
+  defaultReasoningDepth: Schema.string().default(''),
+  defaultBudgetLevel: Schema.string().default(''),
+  timeoutMs: Schema.number().default(30_000),
+})
+
+const JSON_OUTPUT = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+}
+
+const arrayOfString = {
+  type: 'array',
+  description: 'A JSON array of short strings.',
+  items: { type: 'string' },
+}
+
+function extractUserText(messages) {
+  const parts = []
+  for (const message of messages ?? []) {
+    if (message?.source?.kind !== 'user') continue
+    for (const block of message.content ?? []) {
+      if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+        parts.push(block.text.trim())
+      }
+    }
+  }
+  return parts.join('\n\n')
+}
+
+function agentKey(exec) {
+  if (!exec?.agent) throw new Error('governor tools require an owning DSH agent session')
+  return String(exec.agent.id)
+}
+
+function compact(result) {
+  if (!result) return null
+  const s = result.session ?? {}
+  const classification = s.classification ?? {}
+  return {
+    key: result.key ?? undefined,
+    session_id: s.session_id,
+    task_type: classification.task_type,
+    complexity_score: classification.complexity_score,
+    complexity_level: classification.complexity_level,
+    mode: s.mode ?? result.mode,
+    budget_level: s.budget_level ?? result.budget_level,
+    budget: s.budget,
+    state: s.state,
+    verification: s.verification,
+    completion: {
+      completed: s.completed,
+      needs_user_input: s.needs_user_input,
+      requires_confirmation: s.requires_confirmation,
+      completed_parts: s.completed_parts,
+      unfinished_parts: s.unfinished_parts,
+    },
+    initial_decision: s.initial_decision,
+    last_decision: result.decision ?? s.last_decision,
+    verdict: result.verdict,
+    rounds_count: Array.isArray(s.rounds) ? s.rounds.length : 0,
+    evidence_count: Array.isArray(s.evidence) ? s.evidence.length : 0,
+  }
+}
+
+export function apply(ctx, rawConfig) {
+  const config = rawConfig
+  if (!config.enabled) return
+
+  const corePath = config.corePath
+    || process.env.DSH_NEURON_CORE
+    || path.resolve(HERE, '..', 'python')
+  const bridge = new GovernorBridge({
+    pythonPath: config.pythonPath,
+    corePath,
+    timeoutMs: config.timeoutMs,
+    logger: ctx.logger,
+  })
+  const activeControlledAgents = new Set()
+
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => bridge.close())
+  }
+
+  const startDefaults = () => {
+    const userPreferences = {}
+    if (config.defaultReasoningDepth) userPreferences.reasoning_depth = config.defaultReasoningDepth
+    if (config.defaultBudgetLevel) userPreferences.budget_level = config.defaultBudgetLevel
+    return userPreferences
+  }
+
+  const startSession = async (key, task) => {
+    const result = await bridge.start(key, task, {
+      user_preferences: startDefaults(),
+    })
+    activeControlledAgents.add(key)
+    return result
+  }
+
+  const tool = (options) => defineTool({
+    name: options.name,
+    description: options.description,
+    parameters: options.parameters,
+    output: JSON_OUTPUT,
+    async execute(args, exec) {
+      const key = options.requiresAgent === false ? 'global' : agentKey(exec)
+      return options.run(args ?? {}, key)
+    },
+  })
+
+  ctx.tools.register(tool({
+    name: 'neuron_start',
+    description: 'Start or replace the Cognitive Governor session for this agent. '
+      + 'Use for complex tasks when you want a reasoning budget, repetition control and evidence checks. '
+      + 'The task string is classified; the returned mode and budgets are authoritative for this session.',
+    parameters: {
+      task: { type: 'string', required: true, description: 'The user task to govern.' },
+      reasoning_depth: { type: 'string', enum: ['fast', 'standard', 'deep', 'verification'], description: 'Force a reasoning mode when appropriate.' },
+      budget_level: { type: 'string', enum: ['low', 'medium', 'high', 'critical'], description: 'Request a budget level.' },
+      max_model_calls: { type: 'integer', description: 'User hard cap on model calls.' },
+      max_output_tokens: { type: 'integer', description: 'User hard cap on output tokens.' },
+      max_tool_calls: { type: 'integer', description: 'User hard cap on tool calls.' },
+      max_duration_seconds: { type: 'number', description: 'User hard cap on elapsed seconds.' },
+      max_retries: { type: 'integer', description: 'User hard cap on retries.' },
+    },
+    async run(args, key) {
+      const userLimits = {}
+      for (const field of ['max_model_calls', 'max_output_tokens', 'max_tool_calls', 'max_duration_seconds', 'max_retries']) {
+        if (args[field] !== undefined) userLimits[field] = args[field]
+      }
+      const userPreferences = {}
+      if (args.reasoning_depth) userPreferences.reasoning_depth = args.reasoning_depth
+      if (args.budget_level) userPreferences.budget_level = args.budget_level
+      const result = await bridge.start(key, args.task, {
+        user_limits: userLimits,
+        user_preferences: userPreferences,
+      })
+      activeControlledAgents.add(key)
+      return compact(result)
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_status',
+    description: 'Return the Cognitive Governor status for this agent: task type, mode, budget, '
+      + 'evidence, verification and the latest decision.',
+    parameters: {},
+    async run(_args, key) {
+      return compact(await bridge.status(key))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_round',
+    description: 'Report one visible reasoning round for repetition detection. '
+      + 'Pass only facts/evidence/constraints you actually obtained. '
+      + 'If nothing new was learned, leave the new_* fields empty and set report unchanged.',
+    parameters: {
+      text: { type: 'string', required: true, description: 'Brief summary of this round.' },
+      new_facts: arrayOfString,
+      new_evidence: arrayOfString,
+      new_constraints: arrayOfString,
+      conclusion: { type: 'string', description: 'Current conclusion.' },
+      conclusion_changed: { type: 'boolean' },
+      purpose: { type: 'string', enum: ['explore', 'recheck', 'cross_validate', 'revise'] },
+      verification_added: { type: 'boolean', description: 'True when this round added real verification evidence.' },
+      progress_signal: { type: 'boolean' },
+      summary: { type: 'string' },
+      model_self_confidence: { type: 'number', description: 'Self-reported confidence, advisory only.' },
+    },
+    async run(args, key) {
+      return compact(await bridge.request({ op: 'round', key, ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_evidence',
+    description: 'Set the evidence list used for objective confidence. '
+      + 'Reliability is 0..1; mark non-independent sources with independent=false.',
+    parameters: {
+      items: {
+        type: 'array',
+        required: true,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            source: { type: 'string', required: true },
+            claim: { type: 'string', required: true },
+            reliability: { type: 'number' },
+            independent: { type: 'boolean' },
+          },
+        },
+      },
+    },
+    async run(args, key) {
+      return compact(await bridge.request({ op: 'evidence', key, items: args.items }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_verify',
+    description: 'Record verification progress. This feeds the objective confidence estimate '
+      + 'and distinguishes required verification; model self-confidence is only advisory.',
+    parameters: {
+      total_key_steps: { type: 'integer', required: true },
+      verified_key_steps: { type: 'integer', required: true },
+      conflicts: { type: 'integer' },
+      unresolved_assumptions: arrayOfString,
+      unresolved_questions: arrayOfString,
+      external_info_needed: { type: 'boolean' },
+      model_self_confidence: { type: 'number' },
+    },
+    async run(args, key) {
+      return compact(await bridge.request({ op: 'verification', key, ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_complete',
+    description: 'Mark whether the task is complete and list completed/unfinished parts. '
+      + 'The decision returned by the governor determines whether verification or user confirmation is still required.',
+    parameters: {
+      completed: { type: 'boolean', required: true },
+      completed_parts: arrayOfString,
+      unfinished_parts: arrayOfString,
+    },
+    async run(args, key) {
+      return compact(await bridge.request({ op: 'complete', key, ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_decide',
+    description: 'Ask the Cognitive Governor for a decision (continue/stop/verify/ask_user) '
+      + 'based on current budget, evidence, verification and repetition state.',
+    parameters: {},
+    async run(_args, key) {
+      return compact(await bridge.request({ op: 'decide', key }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_control',
+    description: 'Pause, resume, stop, or reset Governor control for this agent or globally.',
+    parameters: {
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['pause', 'resume', 'stop', 'reset', 'local_pause', 'local_resume', 'local_stop'],
+      },
+    },
+    async run(args, key) {
+      return bridge.request({ op: 'control', action: args.action, key })
+    },
+  }))
+
+  // --- Automatic observation and outer-layer enforcement -------------------
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    if (!config.autostart) return decision
+    const text = extractUserText(payload.messages)
+    if (!text) return decision
+    try {
+      await startSession(String(payload.agent.id), text)
+    } catch (error) {
+      ctx.logger?.warn?.(`dsh-neuron: failed to start session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return decision
+  })
+
+  ctx.on('agent/request', async (payload, next) => {
+    const callConfig = await next()
+    if (!config.enforceModelBudget) return callConfig
+    const key = String(payload.agent.id)
+    if (!activeControlledAgents.has(key)) return callConfig
+    try {
+      const status = await bridge.status(key)
+      const budget = status.session?.budget
+      if (!budget) return callConfig
+      const maxCalls = Number(budget.max_model_calls)
+      const usedCalls = Number(budget.consumed_model_calls)
+      if (maxCalls > 0 && usedCalls >= maxCalls) {
+        payload.agent.cancel({ kind: 'hook', reason: `dsh-neuron: model-call budget exhausted (${usedCalls}/${maxCalls})` })
+        return callConfig
+      }
+      await bridge.request({ op: 'record', key, kind: 'model_call', tokens: 0 })
+      const remaining = Math.max(0, Number(budget.max_output_tokens) - Number(budget.consumed_tokens))
+      if (remaining > 0 && typeof callConfig.maxTokens === 'number' && callConfig.maxTokens > remaining) {
+        return { ...callConfig, maxTokens: remaining }
+      }
+      return callConfig
+    } catch (error) {
+      ctx.logger?.warn?.(`dsh-neuron: request budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      return callConfig
+    }
+  })
+
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    const decision = await next()
+    if (decision.kind !== 'allow') return decision
+    if (!config.enforceToolBudget || !exec.agent) return decision
+    if (String(exec.name).startsWith('neuron_')) return decision
+    const key = String(exec.agent.id)
+    if (!activeControlledAgents.has(key)) return decision
+    try {
+      const status = await bridge.status(key)
+      const budget = status.session?.budget
+      if (!budget) return decision
+      const maxTools = Number(budget.max_tool_calls)
+      const usedTools = Number(budget.consumed_tool_calls)
+      if (maxTools > 0 && usedTools >= maxTools) {
+        return {
+          kind: 'deny',
+          reason: `dsh-neuron: tool-call budget exhausted (${usedTools}/${maxTools}). `
+            + 'Use the remaining evidence to answer, or ask the user for permission to continue.',
+        }
+      }
+      await bridge.request({ op: 'record', key, kind: 'tool_call', count: 1 })
+      return decision
+    } catch (error) {
+      ctx.logger?.warn?.(`dsh-neuron: tool budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      return decision
+    }
+  })
+
+  ctx.on('agent/turn-stopping', async (payload) => {
+    const key = String(payload.agent.id)
+    if (!activeControlledAgents.has(key)) return
+    try {
+      const result = await bridge.request({ op: 'decide', key })
+      const decision = result.decision ?? result.session?.last_decision
+      if (!decision) return
+      ctx.logger?.info?.(`dsh-neuron turn ${payload.turn}: ${decision.action} (${decision.reason})`)
+      if (config.autoSteerVerification && decision.action === 'verify') {
+        payload.agent.steer(createUserMessage({
+          content: [{
+            type: 'text',
+            text: 'The Cognitive Governor requires verification before completing this task. '
+              + 'Collect concrete evidence (tool results or explicit checks) for the key claims, '
+              + 'then record it with neuron_verify. Do not repeat the same unverified claim.',
+          }],
+          source: { kind: 'user' },
+        }))
+      }
+    } catch (error) {
+      ctx.logger?.warn?.(`dsh-neuron: turn-stopping hook failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  })
+}
