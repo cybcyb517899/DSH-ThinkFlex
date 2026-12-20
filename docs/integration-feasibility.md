@@ -134,10 +134,10 @@ Phase 2 插件应尽量自动提取：
 | 单元测试及测试结果 | `tests/` + `test-output.txt`（137 tests） | ✅ |
 | Baseline 对照实验结果 | `experiments/results/baseline-vs-governor.md/.json`（离线脚本仿真） | ✅（明确标注非真实 LLM） |
 | README | `README.md` | ✅ |
-| Phase 2 DSH Adapter | 仅接口/契约（`dsh_neuron/adapters/dsh_adapter.py`、本报告） | ⏳ 下一步 |
-| Phase 3 真实评估 | 指标 schema 已就绪 | ⏳ 需要真实模型与 adapter |
-| Phase 4 记忆 | `MemoryEngine` 接口 | ⏳ |
-| Phase 5 仿生神经元 | 未开始 | 计划中 |
+| Phase 2 DSH Adapter | `dsh_plugin/` 真实 Cordis bundle + Python sidecar | ✅ 已实现，见 `docs/phase2-adapter-report.md` |
+| Phase 3 真实评估 | 指标 schema + 真实模型 A–H 对照 | ✅ 首轮，见 `docs/phase3-evaluation.md` |
+| Phase 4 记忆 | `SQLiteMemoryEngine` + `MemoryService`，session/sidecar 接入 | ✅，见 `docs/phase4-memory.md` |
+| Phase 5 仿生神经元 | `dsh_neuron/neural/` LIF/自适应阈值/抑制 + 合成调度实验 | ✅ 首轮，见 `docs/phase5-neural-experiment.md` |
 | Phase 6 自主认知 | 未开始 | 计划中 |
 
 ---

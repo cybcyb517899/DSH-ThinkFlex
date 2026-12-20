@@ -14,6 +14,14 @@ from .memory import (
     NullMemoryEngine,
     SQLiteMemoryEngine,
 )
+from .neural import (
+    Event,
+    LIFConfig,
+    LIFNeuron,
+    NeuralScheduler,
+    SchedulerConfig,
+    SimulationResult,
+)
 from .models import (
     Action,
     BudgetLevel,
@@ -76,4 +84,10 @@ __all__ = [
     "MemoryService",
     "NullMemoryEngine",
     "SQLiteMemoryEngine",
+    "LIFConfig",
+    "LIFNeuron",
+    "Event",
+    "SchedulerConfig",
+    "SimulationResult",
+    "NeuralScheduler",
 ]
