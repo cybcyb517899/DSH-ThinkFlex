@@ -1,10 +1,10 @@
 # DSH Neuron — Cognitive Governor
 
-**AI 认知调度与过度思考控制系统 · Phase 1–5**
+**AI 认知调度与过度思考控制系统 · Phase 1–6**
 
-本仓库实现了任务书规定的 Phase 1 可独立运行核心：根据任务难度、证据充分程度、错误成本和预算，选择推理模式、分配资源、检测重复推理、评估置信度，并决定停止、验证、澄清或继续。后续阶段已继续完成 Phase 2 DSH 适配器、Phase 3 评估、Phase 4 记忆和 Phase 5 仿生神经元首轮实验。
+本仓库实现了任务书规定的 Phase 1 可独立运行核心：根据任务难度、证据充分程度、错误成本和预算，选择推理模式、分配资源、检测重复推理、评估置信度，并决定停止、验证、澄清或继续。后续阶段已继续完成 Phase 2 DSH 适配器、Phase 3 评估、Phase 4 记忆、Phase 5 仿生神经元首轮实验和 Phase 6 自主认知首版。
 
-> **边界**：本仓库**不替换底层语言模型**，不接入 FPGA/神经元硬件，也不伪造 DSH 内部钩子。核心只依赖 Python 标准库，可脱离 DSH 运行与测试。**Phase 2 的真实 DSH 适配器已实现**：见 [`dsh_plugin/`](dsh_plugin/README.md)；源码核验与验证证据见 [`docs/phase2-adapter-report.md`](docs/phase2-adapter-report.md)。Phase 3 见 [`docs/phase3-evaluation.md`](docs/phase3-evaluation.md)，Phase 4 见 [`docs/phase4-memory.md`](docs/phase4-memory.md)，Phase 5 见 [`docs/phase5-neural-experiment.md`](docs/phase5-neural-experiment.md)。
+> **边界**：本仓库**不替换底层语言模型**，不接入 FPGA/神经元硬件，也不伪造 DSH 内部钩子。核心只依赖 Python 标准库，可脱离 DSH 运行与测试。**Phase 2 的真实 DSH 适配器已实现**：见 [`dsh_plugin/`](dsh_plugin/README.md)；源码核验与验证证据见 [`docs/phase2-adapter-report.md`](docs/phase2-adapter-report.md)。Phase 3 见 [`docs/phase3-evaluation.md`](docs/phase3-evaluation.md)，Phase 4 见 [`docs/phase4-memory.md`](docs/phase4-memory.md)，Phase 5 见 [`docs/phase5-neural-experiment.md`](docs/phase5-neural-experiment.md)，Phase 6 见 [`docs/phase6-autonomous-cognition.md`](docs/phase6-autonomous-cognition.md)。
 
 ---
 
@@ -163,8 +163,9 @@ work/dsh-neuron/
 │  ├─ evaluation/                # progress/quality/metrics
 │  ├─ memory/                    # SQLite 持久化 + service（episode/semantic/reasoning）
 │  ├─ neural/                    # LIF、自适应阈值、抑制与事件驱动调度实验
+│  ├─ autonomy/                  # 知识缺口、研究计划、审批门控、只读实验与自我评估
 │  └─ adapters/dsh_adapter.py    # 归一化宿主事件与 HostBridge 契约（非真实 DSH API）
-├─ tests/                        # 173 个 unittest
+├─ tests/                        # 202 个 unittest
 ├─ experiments/baseline.py       # A–H 离线对照实验
 ├─ experiments/results/          # baseline-vs-governor.md / .json
 ├─ docs/                         # 调研报告、可行性、traceability
@@ -253,8 +254,8 @@ print(decision.action, decision.stop_reason, decision.reason)
 
 ## 7. 测试与结果
 
-- 测试套件：`tests/test_complexity.py`、`test_classifier.py`、`test_budget.py`、`test_repetition.py`、`test_confidence.py`、`test_stop_controller.py`、`test_governor.py`、`test_evaluation.py`、`test_config.py`、`test_adapter.py`、`test_baseline.py`。
-- 最近一次运行：**137 tests, OK**（Python 3.15.2, 2026-12-20）。完整输出：[test-output.txt](test-output.txt)。
+- 测试套件：`tests/test_complexity.py`、`test_classifier.py`、`test_budget.py`、`test_repetition.py`、`test_confidence.py`、`test_stop_controller.py`、`test_governor.py`、`test_evaluation.py`、`test_config.py`、`test_adapter.py`、`test_baseline.py`、`test_memory.py`、`test_neural.py`、`test_autonomy.py`。
+- 最近一次运行：**202 tests, OK**（Python 3.15.2, 2026-12-20）。完整输出：[test-output.txt](test-output.txt)。
 - 覆盖重点：
   - 复杂度公式与阈值；
   - 分类器不用“长度”作为唯一依据（长文本简单问题仍为 Fast，短文本复杂问题不落入 Fast）；
@@ -316,7 +317,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 - **无法在调用前精确知道 token**：可在 `admit_model_call` 做粗略预检，但实际消耗要等调用后记录。
 - **Phase 2 适配器已完善**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已回填真实 token 用量、联动确认审批，并用真实模型完成 A–H 对照评测。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
 - **记忆为显式 opt-in**：`SQLiteMemoryEngine` 已实现持久化与检索，但默认仍为 `NullMemoryEngine`；sidecar 需设置 `DSH_NEURON_MEMORY_DB` 才启用，DSH 插件尚未暴露专用 `neuron_memory*` 工具。
-- **仿生神经元为实验模块**：Phase 5 的 LIF、自适应阈值、抑制机制和事件驱动调度已实现并完成首轮合成实验；默认 Governor 未启用，实验未显示稳定收益。Phase 6 自主认知未开始。
+- **仿生神经元为实验模块**：Phase 5 的 LIF、自适应阈值、抑制机制和事件驱动调度已实现并完成首轮合成实验；默认 Governor 未启用。Phase 6 自主认知首版已实现，但仍是确定性启发式 + 人工审批 + 只读注册实验，不是开放式自主研究。
 - **隐藏推理不可见**：DSH 源码确认模型请求在进入 adapter 前被冻结，隐藏 reasoning 不暴露；Governor 只能基于可见消息/工具结果和显式验证信号进行重复/置信度判断。
 - **Token 用量已接入**：插件从 `agent/assistant-stream` 的 `usage` chunk 回填 `consumed_tokens`，并只对成功的 `assistant/message` 计入 `model_call`（传输失败/重试不耗尽成功调用预算）；真实 smoke 中 `neuron_status` 返回 `consumed_tokens=166`。
 
@@ -326,7 +327,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 - **Phase 3 — Evaluation（已建立首轮真实模型指标）**：同测试集、同模型路由、真实工具调用；`experiments/phase3_metrics.py` 把真实模型运行记录转换为 `RunMetrics`，输出 token、模型/工具调用、延迟、重复、提前停止、验证成功率等指标。首轮结果与口径见 [docs/phase3-evaluation.md](docs/phase3-evaluation.md)、[experiments/results/real-model-final/phase3-metrics.md](experiments/results/real-model-final/phase3-metrics.md)。剩余：多轮重复实验、基线 token 上限、语义重复度、F 场景优雅收尾。
 - **Phase 4 — Memory（已实现首版持久化）**：`SQLiteMemoryEngine` 保存 episodic / semantic / reasoning 记录，支持 `store/search/get/recent`；`GovernorSession.persist_memory()/recall()` 与 sidecar 的 `memory_persist` / `memory_search` / `memory_recent` 已接入。说明与限制见 [docs/phase4-memory.md](docs/phase4-memory.md)。剩余：自动把检索结果注入任务提示、DSH 插件专用 `neuron_memory*` 工具、保留/脱敏策略、向量检索。
 - **Phase 5 — Neural Engine（已建立首轮实验）**：`dsh_neuron/neural/` 提供 `LIFNeuron`、`LIFConfig`、`NeuralScheduler`，覆盖 LIF、自适应阈值、抑制机制和事件驱动调度；`experiments/phase5_neural.py` 在随机/突发负载和两种 admission-cost 条件下对比 baseline、fixed、adaptive、inhibitory 四种模式。结果见 [docs/phase5-neural-experiment.md](docs/phase5-neural-experiment.md)。当前结论：没有稳定收益，模块保持 opt-in、未接入默认 Governor。剩余：真实模型/工具成本标定、参数调优、生产级门控。
-- **Phase 6 — Autonomous Cognition**：知识缺口发现、研究计划、获准实验、自我评估。
+- **Phase 6 — Autonomous Cognition（首版）**：`dsh_neuron/autonomy/` 提供 `KnowledgeGapDetector`、`ResearchPlanner`、`ApprovedExperimentExecutor`、`SelfEvaluator` 和 `AutonomyEngine`。流程为“知识缺口发现 → 研究计划 → 显式审批 → 注册只读实验 → 自我评估”；硬预算、审计和审批门控是强制的。`experiments/phase6_autonomy.py` 用真实 Phase 5 probe 跑通流程并明确阻止未审批执行。结果见 [docs/phase6-autonomous-cognition.md](docs/phase6-autonomous-cognition.md)。当前限制：确定性启发式、只读注册实验、离线 CLI 审批，不是开放式自主研究。
 
 ---
 

@@ -138,7 +138,7 @@ Phase 2 插件应尽量自动提取：
 | Phase 3 真实评估 | 指标 schema + 真实模型 A–H 对照 | ✅ 首轮，见 `docs/phase3-evaluation.md` |
 | Phase 4 记忆 | `SQLiteMemoryEngine` + `MemoryService`，session/sidecar 接入 | ✅，见 `docs/phase4-memory.md` |
 | Phase 5 仿生神经元 | `dsh_neuron/neural/` LIF/自适应阈值/抑制 + 合成调度实验 | ✅ 首轮，见 `docs/phase5-neural-experiment.md` |
-| Phase 6 自主认知 | 未开始 | 计划中 |
+| Phase 6 自主认知 | `dsh_neuron/autonomy/` 缺口发现/研究计划/审批门控/只读实验/自我评估 | ✅ 首版，见 `docs/phase6-autonomous-cognition.md` |
 
 ---
 

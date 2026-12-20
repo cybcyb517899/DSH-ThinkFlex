@@ -16,6 +16,7 @@ import sys
 from typing import Any, Mapping, Optional
 
 from . import __version__
+from .autonomy import AutonomyEngine, GapContext, default_registry
 from .confidence import EvidenceItem
 from .governor import Governor
 from .memory import SQLiteMemoryEngine
@@ -26,8 +27,14 @@ SIDECAR_PROTOCOL_VERSION = 1
 class Sidecar:
     """Stateful dispatcher; kept separate from stdin/stdout for tests."""
 
-    def __init__(self, governor: Optional[Governor] = None, memory: Any = None) -> None:
+    def __init__(
+        self,
+        governor: Optional[Governor] = None,
+        memory: Any = None,
+        autonomy: Optional[AutonomyEngine] = None,
+    ) -> None:
         self.governor = governor or Governor(memory=memory)
+        self.autonomy = autonomy or AutonomyEngine(registry=default_registry())
         self.sessions: dict[str, Any] = {}
         self.by_session_id: dict[str, str] = {}
 
@@ -105,6 +112,21 @@ class Sidecar:
             "reason": verdict.reason,
         }
         return result
+
+    def _autonomy_summary(self) -> dict[str, Any]:
+        status = self.autonomy.status()
+        status.pop("audit", None)
+        return status
+
+    @staticmethod
+    def _string_list(value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, (list, tuple)):
+            return [str(item) for item in value]
+        raise ValueError("expected a string or a list of strings")
 
     # ---------------------------------------------------------------- dispatch
     def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -192,6 +214,85 @@ class Sidecar:
                     kind=request.get("kind"),
                 )
                 result = {"records": [record.to_dict() for record in records]}
+            elif op == "autonomy_discover":
+                task = request.get("task")
+                if not isinstance(task, str) or not task.strip():
+                    raise ValueError("autonomy_discover requires a non-empty task string")
+                context = GapContext(
+                    task=task,
+                    known_facts=self._string_list(request.get("known_facts")),
+                    unresolved_questions=self._string_list(request.get("unresolved_questions")),
+                    unresolved_assumptions=self._string_list(request.get("unresolved_assumptions")),
+                    conflicts=self._string_list(request.get("conflicts")),
+                    missing_verification=self._string_list(request.get("missing_verification")),
+                    confidence=float(request.get("confidence", 0.0) or 0.0),
+                    evidence_coverage=float(request.get("evidence_coverage", 0.0) or 0.0),
+                    consecutive_no_progress=int(request.get("consecutive_no_progress", 0) or 0),
+                    required_evidence=self._string_list(request.get("required_evidence")),
+                    metadata=dict(request.get("metadata") or {}),
+                )
+                gaps = self.autonomy.discover_gaps(context)
+                result = {
+                    "gaps": [gap.to_dict() for gap in gaps],
+                    "status": self._autonomy_summary(),
+                }
+            elif op == "autonomy_plan":
+                gap_id = str(request.get("gap_id") or "")
+                if not gap_id:
+                    raise ValueError("autonomy_plan requires gap_id")
+                plan = self.autonomy.propose_plan(gap_id)
+                result = {"plan": plan.to_dict(), "status": self._autonomy_summary()}
+            elif op == "autonomy_approve":
+                plan_id = str(request.get("plan_id") or "")
+                if not plan_id:
+                    raise ValueError("autonomy_approve requires plan_id")
+                approval = self.autonomy.record_approval(
+                    plan_id,
+                    approved=request.get("approved") is True,
+                    approver=str(request.get("approver") or ""),
+                    reason=str(request.get("reason") or ""),
+                )
+                plan = self.autonomy.plans[plan_id]
+                result = {
+                    "approval": approval.to_dict(),
+                    "plan": plan.to_dict(),
+                    "status": self._autonomy_summary(),
+                }
+            elif op == "autonomy_execute":
+                plan_id = str(request.get("plan_id") or "")
+                approval_id = str(request.get("approval_id") or "")
+                experiment = str(request.get("experiment") or request.get("experiment_name") or "")
+                if not plan_id or not approval_id or not experiment:
+                    raise ValueError("autonomy_execute requires plan_id, approval_id and experiment")
+                execution = self.autonomy.execute(
+                    plan_id,
+                    experiment,
+                    approval_id=approval_id,
+                    payload=dict(request.get("payload") or {}),
+                )
+                result = {
+                    "result": execution.to_dict(),
+                    "status": self._autonomy_summary(),
+                }
+            elif op == "autonomy_evaluate":
+                result_id = str(request.get("result_id") or "")
+                if not result_id:
+                    raise ValueError("autonomy_evaluate requires result_id")
+                confidence_before = request.get("confidence_before")
+                evaluation = self.autonomy.evaluate(
+                    result_id,
+                    confidence_before=(
+                        float(confidence_before) if confidence_before is not None else None
+                    ),
+                )
+                result = {
+                    "evaluation": evaluation.to_dict(),
+                    "status": self._autonomy_summary(),
+                }
+            elif op == "autonomy_status":
+                result = self.autonomy.status()
+            elif op == "autonomy_experiments":
+                result = {"experiments": self.autonomy.registry.specs()}
             elif op == "user_input":
                 session = self._get(request.get("key"))
                 session.mark_needs_user_input(str(request.get("reason") or ""))

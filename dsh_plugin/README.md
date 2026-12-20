@@ -11,7 +11,10 @@ Real Cordis plugin for **DeepSeek Harness 0.2.1-rc.5**, built against the open-s
 - Counts model calls and clamps per-request `maxTokens` at `agent/request`.
 - Counts tool calls and denies over-budget calls at `tools/pre-execute`.
 - Calls `decide` at `agent/turn-stopping`; optionally steers a verification step.
-- Runs the Phase 1 Python core as a JSON-lines sidecar (`python/dsh_neuron/sidecar.py`).
+- Runs the Python core as a JSON-lines sidecar (`python/dsh_neuron/sidecar.py`).
+- The sidecar also exposes `autonomy_*` operations for the Phase 6 demo, but no
+  model-facing autonomy tools are registered yet; approval must come from a
+  user/host surface.
 
 It does **not** read hidden chain-of-thought, mutate frozen requests, bypass DSH
 approval/sandbox, or alter DSH internals.

@@ -2,6 +2,21 @@
 from __future__ import annotations
 
 from .budget import BudgetManager, BudgetPolicy, DEFAULT_POLICIES
+from .autonomy import (
+    ApprovalDecision,
+    AutonomyBudget,
+    AutonomyEngine,
+    AutonomyError,
+    ExperimentRegistry,
+    ExperimentSpec,
+    GapContext,
+    KnowledgeGap,
+    KnowledgeGapDetector,
+    ResearchPlan,
+    ResearchPlanner,
+    SelfEvaluation,
+    SelfEvaluator,
+)
 from .complexity import ComplexityEstimate, ComplexityEstimator, ComplexityMetrics
 from .confidence import ConfidenceAssessment, ConfidenceEvaluator, EvidenceItem
 from .config import DEFAULT_CONFIG, load_config
@@ -90,4 +105,17 @@ __all__ = [
     "SchedulerConfig",
     "SimulationResult",
     "NeuralScheduler",
+    "AutonomyBudget",
+    "AutonomyEngine",
+    "AutonomyError",
+    "ApprovalDecision",
+    "ExperimentRegistry",
+    "ExperimentSpec",
+    "GapContext",
+    "KnowledgeGap",
+    "KnowledgeGapDetector",
+    "ResearchPlan",
+    "ResearchPlanner",
+    "SelfEvaluation",
+    "SelfEvaluator",
 ]
