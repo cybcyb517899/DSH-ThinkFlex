@@ -14,6 +14,9 @@ Neuron tools present in the real model request header:
   neuron_round, neuron_start, neuron_status, neuron_verify
 
 This proves the Cordis bundle loaded in a real DSH process and registered its
-model-facing tools. The subsequent model request failed with MISSING_CREDENTIAL
-because this launch environment had no DEEPSEEK_API_KEY; the failure was not a
-plugin load or tool-registration failure.
+model-facing tools.
+
+A later live end-to-end run (session-e844287b-ac8b-42a3-aec7-df9b41c3104a)
+recorded the same 33-tool request header with all 8 neuron_* tools, completed
+the model call, and returned the final text "OK" (exit 0). See
+phase2-live-smoke.jsonl and phase2-live-smoke.stderr.txt.

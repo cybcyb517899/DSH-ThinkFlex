@@ -313,7 +313,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 - **不是真实 LLM 对照**：Baseline 实验是离线脚本轨迹，不能当作真实模型统计。
 - **预算依赖宿主准确上报**：`record_model_call(tokens)` 等需要调用方诚实上报；本库不拦截模型/工具；时间不会自动计时。
 - **无法在调用前精确知道 token**：可在 `admit_model_call` 做粗略预检，但实际消耗要等调用后记录。
-- **Phase 2 适配器已完成首版**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；但尚未接入真实模型完成端到端任务（headless 测试因环境未配置 `DEEPSEEK_API_KEY` 停在模型请求处）。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
+- **Phase 2 适配器已完成首版**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已使用本机 DSH 凭据完成真实模型 headless smoke（返回 `OK`，exit 0）。复杂任务的 Governor 效果评测仍待做。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
 - **无持久记忆/学习**：Memory Engine 只有接口。
 - **无仿生神经元/自主认知**：Phase 5/6 未开始。
 - **隐藏推理不可见**：DSH 源码确认模型请求在进入 adapter 前被冻结，隐藏 reasoning 不暴露；Governor 只能基于可见消息/工具结果和显式验证信号进行重复/置信度判断。

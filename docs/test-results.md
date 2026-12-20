@@ -9,6 +9,7 @@ python -m unittest discover -s tests -v
 ```
 
 - 结果：**137 tests, OK**（0 failures, 0 errors；含 sidecar 协议 4 个测试）
+- Phase 2 真实 DSH 验证：`neuron-test` profile 的 `request/header` 已包含 8 个 `neuron_*` 工具；插件集成测试通过；真实 headless 模型 smoke 返回 `OK`（session `session-e844287b-ac8b-42a3-aec7-df9b41c3104a`）。详见 `docs/phase2-adapter-report.md`。
 - 完整输出：[../test-output.txt](../test-output.txt)
 
 ## 测试模块

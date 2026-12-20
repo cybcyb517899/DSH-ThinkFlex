@@ -99,7 +99,13 @@ dsh_plugin/
                 neuron_round, neuron_start, neuron_status, neuron_verify
    ```
    证据 session：`session-76f049a4-5378-4617-9f0a-3ca2637732fb`（profile 日志 `request/header`）。
-4. **真实 headless 请求**：已到达模型请求阶段；因启动环境未配置 `DEEPSEEK_API_KEY`，返回 `MISSING_CREDENTIAL`，**不是插件加载错误**。因此“真实模型端到端对话”尚未在本环境完成。
+4. **真实 headless 端到端**：在配置本机 DSH 已保存的 `DEEPSEEK_API_KEY` 后，运行：
+   ```
+   dsh --profile neuron-test --json "Reply with the single word OK."
+   ```
+   返回 `OK`，exit 0；`usage` 为 `inputTokens=12767, outputTokens=2, totalTokens=12769`。模型列表接口 `api.deepseek.com/models` 当时不可达，DSH 回退到 bundled catalog，不影响本次调用。
+   证据：`docs/evidence/phase2-live-smoke.jsonl`、`docs/evidence/phase2-live-smoke.stderr.txt`；session `session-e844287b-ac8b-42a3-aec7-df9b41c3104a`。
+   这说明插件、profile 与真实模型链路已打通；但该 smoke 只验证“简单任务能跑”，尚未做复杂任务的任务级评测。
 
 ## 5. 当前限制与下一步
 
