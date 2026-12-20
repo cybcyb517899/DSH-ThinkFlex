@@ -310,7 +310,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 ### 9.1 当前限制
 
 - **分类器/复杂度/置信度均为启发式**：关键词与结构特征，未在真实大规模任务集上校准；中英文覆盖有限。
-- **离线 Baseline 与真实模型对照是两套数据**：`experiments/baseline.py` 是确定性调度模拟；`experiments/real_model_eval.py` 是真实模型 A–H 对照（`headless` baseline profile vs `neuron-test` governor profile），结果目录 `experiments/results/real-model-final/`。
+- **离线 Baseline 与真实模型对照是两套数据**：`experiments/baseline.py` 是确定性调度模拟；`experiments/real_model_eval.py` 是真实模型 A–H 对照（`headless` baseline profile vs `neuron-test` governor profile），结果目录 `experiments/results/real-model-final/`。Phase 3 指标由 `experiments/phase3_metrics.py` 汇总，口径与结果见 [docs/phase3-evaluation.md](docs/phase3-evaluation.md)；首轮只有单次运行且 F 基线是 token 离群点。
 - **预算依赖宿主准确上报**：`record_model_call(tokens)` 等需要调用方诚实上报；本库不拦截模型/工具；时间不会自动计时。
 - **无法在调用前精确知道 token**：可在 `admit_model_call` 做粗略预检，但实际消耗要等调用后记录。
 - **Phase 2 适配器已完善**：`dsh_plugin/` 是真实 Cordis bundle，已在 DSH 0.2.1-rc.5 中加载并注册 8 个 `neuron_*` 工具；已回填真实 token 用量、联动确认审批，并用真实模型完成 A–H 对照评测。`adapters/dsh_adapter.py` 仍是 Phase 1 的归一化契约/测试用内存实现。
@@ -322,7 +322,7 @@ print(decision.action, decision.stop_reason, decision.reason)
 ### 9.2 下一步（按任务书阶段）
 
 - **Phase 2 — DSH Adapter（已实现，剩余细节）**：`dsh_plugin/` 已提供 Cordis bundle（8 个工具 + `agent/pre-step` / `agent/request` / `agent/turn-stopping` / `tools/pre-execute` 钩子 + Python sidecar）。已完成：token 回填、真实模型 A–H 对照、确认动作与 DSH approval 联动。剩余：Web profile 下实测审批 UI、评估 TS 移植。
-- **Phase 3 — Evaluation**：同测试集、同模型路由、真实工具调用；记录 Baseline vs Governor 的全部指标。
+- **Phase 3 — Evaluation（已建立首轮真实模型指标）**：同测试集、同模型路由、真实工具调用；`experiments/phase3_metrics.py` 把真实模型运行记录转换为 `RunMetrics`，输出 token、模型/工具调用、延迟、重复、提前停止、验证成功率等指标。首轮结果与口径见 [docs/phase3-evaluation.md](docs/phase3-evaluation.md)、[experiments/results/real-model-final/phase3-metrics.md](experiments/results/real-model-final/phase3-metrics.md)。剩余：多轮重复实验、基线 token 上限、语义重复度、F 场景优雅收尾。
 - **Phase 4 — Memory**：实现 Episodic/Semantic/Reasoning History，接入 DSH 的 session/storage 或 MCP。
 - **Phase 5 — Neural Engine**：LIF、自适应阈值、抑制机制。
 - **Phase 6 — Autonomous Cognition**：知识缺口发现、研究计划、获准实验、自我评估。
