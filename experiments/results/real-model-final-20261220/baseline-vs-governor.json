@@ -1,0 +1,3515 @@
+{
+  "model": "deepseek-chat",
+  "tasks": 20,
+  "repeats": 3,
+  "conditions": {
+    "baseline": {
+      "simple": {
+        "runs": 30,
+        "tokens": {
+          "median": 758.5,
+          "variance": 3.84,
+          "mean": 759.6
+        },
+        "latency_s": {
+          "median": 0.9018591000021843,
+          "variance": 0.46141233481524907,
+          "mean": 1.1138467766670752
+        },
+        "tool_calls": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      },
+      "complex": {
+        "runs": 30,
+        "tokens": {
+          "median": 897.0,
+          "variance": 15.4,
+          "mean": 899.0
+        },
+        "latency_s": {
+          "median": 1.5152162500016857,
+          "variance": 0.7091661577499812,
+          "mean": 1.7641192333336222
+        },
+        "tool_calls": {
+          "median": 2.0,
+          "variance": 0.0,
+          "mean": 2.0
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      },
+      "all": {
+        "runs": 60,
+        "tokens": {
+          "median": 829.5,
+          "variance": 4867.71,
+          "mean": 829.3
+        },
+        "latency_s": {
+          "median": 1.000716900000043,
+          "variance": 0.6910028132574016,
+          "mean": 1.4389830050003487
+        },
+        "tool_calls": {
+          "median": 1.5,
+          "variance": 0.25,
+          "mean": 1.5
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      }
+    },
+    "governor": {
+      "simple": {
+        "runs": 30,
+        "tokens": {
+          "median": 846.5,
+          "variance": 3.84,
+          "mean": 847.6
+        },
+        "latency_s": {
+          "median": 0.9073766000001342,
+          "variance": 0.48587141183021293,
+          "mean": 1.234556623333386
+        },
+        "tool_calls": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      },
+      "complex": {
+        "runs": 30,
+        "tokens": {
+          "median": 985.0,
+          "variance": 15.4,
+          "mean": 987.0
+        },
+        "latency_s": {
+          "median": 1.5157609999987471,
+          "variance": 0.455271916658154,
+          "mean": 1.5966810233334399
+        },
+        "tool_calls": {
+          "median": 2.0,
+          "variance": 0.0,
+          "mean": 2.0
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      },
+      "all": {
+        "runs": 60,
+        "tokens": {
+          "median": 917.5,
+          "variance": 4867.71,
+          "mean": 917.3
+        },
+        "latency_s": {
+          "median": 1.2134041999997862,
+          "variance": 0.5033551845130332,
+          "mean": 1.415618823333413
+        },
+        "tool_calls": {
+          "median": 1.5,
+          "variance": 0.25,
+          "mean": 1.5
+        },
+        "correct": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "completed": {
+          "median": 1.0,
+          "variance": 0.0,
+          "mean": 1.0
+        },
+        "false_stop": {
+          "median": 0.0,
+          "variance": 0.0,
+          "mean": 0.0
+        }
+      }
+    }
+  },
+  "per_task": {
+    "baseline": {
+      "simple": {
+        "S1": {
+          "tokens": {
+            "median": 760.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.8002599999999802,
+            "variance": 0.0044875328882828525
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S2": {
+          "tokens": {
+            "median": 763.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.1490799999992305,
+            "variance": 0.06054791328217106
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S3": {
+          "tokens": {
+            "median": 758.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.886076900002081,
+            "variance": 0.011928455183343577
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S4": {
+          "tokens": {
+            "median": 758.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.8395152000011876,
+            "variance": 0.01118453594195211
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S5": {
+          "tokens": {
+            "median": 761.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9375399999989895,
+            "variance": 0.007136386331296117
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S6": {
+          "tokens": {
+            "median": 758.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.8009756999999809,
+            "variance": 0.023932743925033955
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S7": {
+          "tokens": {
+            "median": 758.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.7802346999997098,
+            "variance": 0.00564540872980243
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S8": {
+          "tokens": {
+            "median": 758.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9946870999992825,
+            "variance": 0.02033153087189533
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S9": {
+          "tokens": {
+            "median": 759.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.7221043999998074,
+            "variance": 0.09300180963037294
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S10": {
+          "tokens": {
+            "median": 763.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 3.031864199998381,
+            "variance": 0.11878771407382989
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        }
+      },
+      "complex": {
+        "C1": {
+          "tokens": {
+            "median": 898.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.476223300000129,
+            "variance": 0.19375433178084697
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C2": {
+          "tokens": {
+            "median": 906.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.5814145000003919,
+            "variance": 0.37956346225499205
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C3": {
+          "tokens": {
+            "median": 896.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.9157295000004524,
+            "variance": 0.008415505023190183
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C4": {
+          "tokens": {
+            "median": 896.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.916127599997708,
+            "variance": 0.2761510487551854
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C5": {
+          "tokens": {
+            "median": 902.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.3697135000002163,
+            "variance": 0.07928319424011347
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C6": {
+          "tokens": {
+            "median": 896.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.6956289000008837,
+            "variance": 0.44191571269214236
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C7": {
+          "tokens": {
+            "median": 896.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.0795577999997477,
+            "variance": 0.06109617545360414
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C8": {
+          "tokens": {
+            "median": 896.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.0067467000008037,
+            "variance": 0.3822625455218006
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C9": {
+          "tokens": {
+            "median": 898.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9124912000006589,
+            "variance": 0.02530401593851017
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C10": {
+          "tokens": {
+            "median": 906.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.139272799999162,
+            "variance": 0.03208803155393971
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        }
+      }
+    },
+    "governor": {
+      "simple": {
+        "S1": {
+          "tokens": {
+            "median": 848.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.7355995999969309,
+            "variance": 0.003799265397237056
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S2": {
+          "tokens": {
+            "median": 851.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9480417999984638,
+            "variance": 0.0725422509250618
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S3": {
+          "tokens": {
+            "median": 846.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.8491762000012386,
+            "variance": 0.7503689659678631
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S4": {
+          "tokens": {
+            "median": 846.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9884105999990425,
+            "variance": 0.20349919745780085
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S5": {
+          "tokens": {
+            "median": 849.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.705228700000589,
+            "variance": 0.00010861190522133484
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S6": {
+          "tokens": {
+            "median": 846.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.6908165999993798,
+            "variance": 0.008168949676655643
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S7": {
+          "tokens": {
+            "median": 846.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9670383000011498,
+            "variance": 0.31869286808496045
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S8": {
+          "tokens": {
+            "median": 846.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.5728409000003012,
+            "variance": 0.14684207422873571
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S9": {
+          "tokens": {
+            "median": 847.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.2193033000003197,
+            "variance": 0.2260906044632301
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "S10": {
+          "tokens": {
+            "median": 851.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.040679600002477,
+            "variance": 0.8639003601887022
+          },
+          "tool_calls": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        }
+      },
+      "complex": {
+        "C1": {
+          "tokens": {
+            "median": 986.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.2478670999989845,
+            "variance": 0.3401357376018797
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C2": {
+          "tokens": {
+            "median": 994.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.716018899998744,
+            "variance": 0.6774661154720957
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C3": {
+          "tokens": {
+            "median": 984.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 2.4651410000005853,
+            "variance": 0.055112257006525105
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C4": {
+          "tokens": {
+            "median": 984.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.6987681000027806,
+            "variance": 0.012718001680104066
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C5": {
+          "tokens": {
+            "median": 990.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.0846387999990839,
+            "variance": 0.045357559186697816
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C6": {
+          "tokens": {
+            "median": 984.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.9795129999984056,
+            "variance": 0.037054342166194014
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C7": {
+          "tokens": {
+            "median": 984.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.0236093000021356,
+            "variance": 0.01475041561651416
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C8": {
+          "tokens": {
+            "median": 984.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.4874885999997787,
+            "variance": 0.08407474220421703
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C9": {
+          "tokens": {
+            "median": 986.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 0.8970528999998351,
+            "variance": 3.306901756639151e-05
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        },
+        "C10": {
+          "tokens": {
+            "median": 994.0,
+            "variance": 0.0
+          },
+          "latency_s": {
+            "median": 1.5105508999986341,
+            "variance": 0.005297699505910393
+          },
+          "tool_calls": {
+            "median": 2.0,
+            "variance": 0.0
+          },
+          "correct": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "completed": {
+            "median": 1.0,
+            "variance": 0.0
+          },
+          "false_stop": {
+            "median": 0.0,
+            "variance": 0.0
+          }
+        }
+      }
+    }
+  },
+  "raw_runs": [
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 760,
+      "input_tokens": 714,
+      "output_tokens": 46,
+      "latency_s": 0.8002599999999802,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "repeat": 0
+    },
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 848,
+      "input_tokens": 802,
+      "output_tokens": 46,
+      "latency_s": 0.8514042999995581,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "verified_topics": [
+        "Quartz-7"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 760,
+      "input_tokens": 714,
+      "output_tokens": 46,
+      "latency_s": 0.7836017000008724,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "repeat": 1
+    },
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 848,
+      "input_tokens": 802,
+      "output_tokens": 46,
+      "latency_s": 0.7355995999969309,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "verified_topics": [
+        "Quartz-7"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 760,
+      "input_tokens": 714,
+      "output_tokens": 46,
+      "latency_s": 0.9333019000005152,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "repeat": 2
+    },
+    {
+      "task": "S1",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 848,
+      "input_tokens": 802,
+      "output_tokens": 46,
+      "latency_s": 0.7096053000022948,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7-4821",
+      "verified_topics": [
+        "Quartz-7"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 1.1490799999992305,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "repeat": 0
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 0.9480417999984638,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "verified_topics": [
+        "Nimbus-3"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 1.3306034999986878,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "repeat": 1
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 1.3853442999970866,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "verified_topics": [
+        "Nimbus-3"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 0.7420942999997351,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "repeat": 2
+    },
+    {
+      "task": "S2",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 0.7388905000007071,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3-9054",
+      "verified_topics": [
+        "Nimbus-3"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.723511200001667,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "repeat": 0
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 2.62570560000313,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "verified_topics": [
+        "Cinder-9"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.886076900002081,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "repeat": 1
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.7326434999995399,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "verified_topics": [
+        "Cinder-9"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.98879769999985,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "repeat": 2
+    },
+    {
+      "task": "S3",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.8491762000012386,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9-1177",
+      "verified_topics": [
+        "Cinder-9"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.793466899998748,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "repeat": 0
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.8492459000008239,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "verified_topics": [
+        "Lumen-4"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.8395152000011876,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "repeat": 1
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 1.8681550000001153,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "verified_topics": [
+        "Lumen-4"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 1.0372625999989395,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "repeat": 2
+    },
+    {
+      "task": "S4",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.9884105999990425,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4-6630",
+      "verified_topics": [
+        "Lumen-4"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 761,
+      "input_tokens": 715,
+      "output_tokens": 46,
+      "latency_s": 0.790058599999611,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "repeat": 0
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 849,
+      "input_tokens": 803,
+      "output_tokens": 46,
+      "latency_s": 0.7065783999969426,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "verified_topics": [
+        "Orchid-8"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 761,
+      "input_tokens": 715,
+      "output_tokens": 46,
+      "latency_s": 0.9375399999989895,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "repeat": 1
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 849,
+      "input_tokens": 803,
+      "output_tokens": 46,
+      "latency_s": 0.6838266999984626,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "verified_topics": [
+        "Orchid-8"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 761,
+      "input_tokens": 715,
+      "output_tokens": 46,
+      "latency_s": 0.9895000000033178,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "repeat": 2
+    },
+    {
+      "task": "S5",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 849,
+      "input_tokens": 803,
+      "output_tokens": 46,
+      "latency_s": 0.705228700000589,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8-2091",
+      "verified_topics": [
+        "Orchid-8"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.8009756999999809,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "repeat": 0
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.8667114000018046,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "verified_topics": [
+        "Vesper-2"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.9942139000013412,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "repeat": 1
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.6908165999993798,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "verified_topics": [
+        "Vesper-2"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.615297800002736,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "repeat": 2
+    },
+    {
+      "task": "S6",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.6623336000011477,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2-7742",
+      "verified_topics": [
+        "Vesper-2"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.7802346999997098,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "repeat": 0
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.9670383000011498,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "verified_topics": [
+        "Talon-6"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.9176413000022876,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "repeat": 1
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.7324614999997721,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "verified_topics": [
+        "Talon-6"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.7429007000027923,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "repeat": 2
+    },
+    {
+      "task": "S7",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 2.0299397999988287,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6-3388",
+      "verified_topics": [
+        "Talon-6"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 1.1133741000012378,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "repeat": 0
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 0.7950539000012213,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "verified_topics": [
+        "Mosaic-5"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.9946870999992825,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "repeat": 1
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 1.5728409000003012,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "verified_topics": [
+        "Mosaic-5"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 758,
+      "input_tokens": 713,
+      "output_tokens": 45,
+      "latency_s": 0.7695540000022447,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "repeat": 2
+    },
+    {
+      "task": "S8",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 846,
+      "input_tokens": 801,
+      "output_tokens": 45,
+      "latency_s": 1.6390022000014142,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5-5519",
+      "verified_topics": [
+        "Mosaic-5"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 759,
+      "input_tokens": 713,
+      "output_tokens": 46,
+      "latency_s": 0.7047849000009592,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "repeat": 0
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 847,
+      "input_tokens": 801,
+      "output_tokens": 46,
+      "latency_s": 1.111987100000988,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "verified_topics": [
+        "Harbor-1"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 759,
+      "input_tokens": 713,
+      "output_tokens": 46,
+      "latency_s": 1.360192799998913,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "repeat": 1
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 847,
+      "input_tokens": 801,
+      "output_tokens": 46,
+      "latency_s": 2.1700206999994407,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "verified_topics": [
+        "Harbor-1"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 759,
+      "input_tokens": 713,
+      "output_tokens": 46,
+      "latency_s": 0.7221043999998074,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "repeat": 2
+    },
+    {
+      "task": "S9",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 847,
+      "input_tokens": 801,
+      "output_tokens": 46,
+      "latency_s": 1.2193033000003197,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1-8403",
+      "verified_topics": [
+        "Harbor-1"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 2.6499573000000964,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "repeat": 0
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 2.040679600002477,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "verified_topics": [
+        "Zephyr-10"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 3.4929498999990756,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "repeat": 1
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 1.4854396999980963,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "verified_topics": [
+        "Zephyr-10"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 763,
+      "input_tokens": 717,
+      "output_tokens": 46,
+      "latency_s": 3.031864199998381,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "repeat": 2
+    },
+    {
+      "task": "S10",
+      "complexity": "simple",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 851,
+      "input_tokens": 805,
+      "output_tokens": 46,
+      "latency_s": 3.675213700000313,
+      "tool_calls": 1,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10-1946",
+      "verified_topics": [
+        "Zephyr-10"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 811,
+      "output_tokens": 87,
+      "latency_s": 3.263805800001137,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "repeat": 0
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 899,
+      "output_tokens": 87,
+      "latency_s": 3.1447946000007505,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "verified_topics": [
+        "Quartz-7N",
+        "Quartz-7N-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 811,
+      "output_tokens": 87,
+      "latency_s": 2.476223300000129,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "repeat": 1
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 899,
+      "output_tokens": 87,
+      "latency_s": 1.7333918000003905,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "verified_topics": [
+        "Quartz-7N",
+        "Quartz-7N-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 811,
+      "output_tokens": 87,
+      "latency_s": 2.232299999999668,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "repeat": 2
+    },
+    {
+      "task": "C1",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 899,
+      "output_tokens": 87,
+      "latency_s": 2.2478670999989845,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "QZ7N-6208-P01-1137",
+      "verified_topics": [
+        "Quartz-7N",
+        "Quartz-7N-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 2.4669699000005494,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "repeat": 0
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 1.5758664999993925,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "verified_topics": [
+        "Nimbus-3X",
+        "Nimbus-3X-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 1.5814145000003919,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "repeat": 1
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 1.716018899998744,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "verified_topics": [
+        "Nimbus-3X",
+        "Nimbus-3X-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 0.9659486999989895,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "repeat": 2
+    },
+    {
+      "task": "C2",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 3.3877422000005026,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "NB3X-3410-P02-1274",
+      "verified_topics": [
+        "Nimbus-3X",
+        "Nimbus-3X-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.9157295000004524,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "repeat": 0
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 2.9204292000031273,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "verified_topics": [
+        "Cinder-9Q",
+        "Cinder-9Q-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 3.0416188999988663,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "repeat": 1
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 2.4651410000005853,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "verified_topics": [
+        "Cinder-9Q",
+        "Cinder-9Q-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.8174796999992395,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "repeat": 2
+    },
+    {
+      "task": "C3",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 2.3885817999980645,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "CD9Q-8825-P03-1411",
+      "verified_topics": [
+        "Cinder-9Q",
+        "Cinder-9Q-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.916127599997708,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "repeat": 0
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.5966081000005943,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "verified_topics": [
+        "Lumen-4R",
+        "Lumen-4R-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.1483396000003268,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "repeat": 1
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.8699570999997377,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "verified_topics": [
+        "Lumen-4R",
+        "Lumen-4R-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 3.4269714999973075,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "repeat": 2
+    },
+    {
+      "task": "C4",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.6987681000027806,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "LM4R-1573-P04-1548",
+      "verified_topics": [
+        "Lumen-4R",
+        "Lumen-4R-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 902,
+      "input_tokens": 814,
+      "output_tokens": 88,
+      "latency_s": 1.3697135000002163,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "repeat": 0
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 990,
+      "input_tokens": 902,
+      "output_tokens": 88,
+      "latency_s": 1.5243855000007898,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "verified_topics": [
+        "Orchid-8S",
+        "Orchid-8S-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 902,
+      "input_tokens": 814,
+      "output_tokens": 88,
+      "latency_s": 1.6768981000022904,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "repeat": 1
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 990,
+      "input_tokens": 902,
+      "output_tokens": 88,
+      "latency_s": 1.061456300001737,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "verified_topics": [
+        "Orchid-8S",
+        "Orchid-8S-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 902,
+      "input_tokens": 814,
+      "output_tokens": 88,
+      "latency_s": 0.9885137000019313,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "repeat": 2
+    },
+    {
+      "task": "C5",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 990,
+      "input_tokens": 902,
+      "output_tokens": 88,
+      "latency_s": 1.0846387999990839,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "OR8S-7042-P05-1685",
+      "verified_topics": [
+        "Orchid-8S",
+        "Orchid-8S-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.546579900001234,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "repeat": 0
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 0.9599140999998781,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "verified_topics": [
+        "Vesper-2T",
+        "Vesper-2T-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 1.6956289000008837,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "repeat": 1
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.3777043000009144,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "verified_topics": [
+        "Vesper-2T",
+        "Vesper-2T-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 0.9188013999992108,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "repeat": 2
+    },
+    {
+      "task": "C6",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 0.9795129999984056,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "VS2T-9961-P06-1822",
+      "verified_topics": [
+        "Vesper-2T",
+        "Vesper-2T-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 1.0795577999997477,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "repeat": 0
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.0236093000021356,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "verified_topics": [
+        "Talon-6U",
+        "Talon-6U-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 1.4490180000029795,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "repeat": 1
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.2075050999992527,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "verified_topics": [
+        "Talon-6U",
+        "Talon-6U-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 0.8488878999996814,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "repeat": 2
+    },
+    {
+      "task": "C7",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 0.9130389999991166,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "TL6U-2290-P07-1959",
+      "verified_topics": [
+        "Talon-6U",
+        "Talon-6U-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 2.2107065000018338,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "repeat": 0
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 0.8898231999992277,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "verified_topics": [
+        "Mosaic-5V",
+        "Mosaic-5V-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 1.0067467000008037,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "repeat": 1
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.4874885999997787,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "verified_topics": [
+        "Mosaic-5V",
+        "Mosaic-5V-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 896,
+      "input_tokens": 810,
+      "output_tokens": 86,
+      "latency_s": 0.8130872000001546,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "repeat": 2
+    },
+    {
+      "task": "C8",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 984,
+      "input_tokens": 898,
+      "output_tokens": 86,
+      "latency_s": 1.5209710999988602,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "MS5V-4157-P08-2096",
+      "verified_topics": [
+        "Mosaic-5V",
+        "Mosaic-5V-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 810,
+      "output_tokens": 88,
+      "latency_s": 0.699565300001268,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "repeat": 0
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 898,
+      "output_tokens": 88,
+      "latency_s": 0.8970528999998351,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "verified_topics": [
+        "Harbor-1W",
+        "Harbor-1W-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 810,
+      "output_tokens": 88,
+      "latency_s": 0.9124912000006589,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "repeat": 1
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 898,
+      "output_tokens": 88,
+      "latency_s": 0.904921800000011,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "verified_topics": [
+        "Harbor-1W",
+        "Harbor-1W-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 898,
+      "input_tokens": 810,
+      "output_tokens": 88,
+      "latency_s": 1.0886322000005748,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "repeat": 2
+    },
+    {
+      "task": "C9",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 986,
+      "input_tokens": 898,
+      "output_tokens": 88,
+      "latency_s": 0.8908694999990985,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "HB1W-6684-P09-2233",
+      "verified_topics": [
+        "Harbor-1W",
+        "Harbor-1W-partner"
+      ],
+      "repeat": 2
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 0.8943973999994341,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "repeat": 0
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 1.3764998000006017,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "verified_topics": [
+        "Zephyr-10Y",
+        "Zephyr-10Y-partner"
+      ],
+      "repeat": 0
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 1.332149500001833,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "repeat": 1
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 1.5105508999986341,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "verified_topics": [
+        "Zephyr-10Y",
+        "Zephyr-10Y-partner"
+      ],
+      "repeat": 1
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "baseline",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 906,
+      "input_tokens": 818,
+      "output_tokens": 88,
+      "latency_s": 1.139272799999162,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "repeat": 2
+    },
+    {
+      "task": "C10",
+      "complexity": "complex",
+      "condition": "governor",
+      "correct": true,
+      "completed": true,
+      "false_stop": false,
+      "tokens": 994,
+      "input_tokens": 906,
+      "output_tokens": 88,
+      "latency_s": 1.5453211000021838,
+      "tool_calls": 2,
+      "model_calls": 2,
+      "stop_reason": "COMPLETED",
+      "answer": "ZF10Y-5083-P10-2370",
+      "verified_topics": [
+        "Zephyr-10Y",
+        "Zephyr-10Y-partner"
+      ],
+      "repeat": 2
+    }
+  ]
+}

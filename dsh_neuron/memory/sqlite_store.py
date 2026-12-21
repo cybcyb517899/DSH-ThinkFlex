@@ -167,6 +167,11 @@ class SQLiteMemoryEngine:
         self._conn.commit()
         return cursor.rowcount > 0
 
+    def clear(self) -> int:
+        cursor = self._conn.execute("DELETE FROM memories")
+        self._conn.commit()
+        return max(0, int(cursor.rowcount))
+
     def count(self, *, kind: Optional[str] = None) -> int:
         if kind:
             row = self._conn.execute(

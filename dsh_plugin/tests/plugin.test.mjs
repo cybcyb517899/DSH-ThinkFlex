@@ -19,6 +19,8 @@ const config = {
   enforceModelBudget: true,
   enforceToolBudget: true,
   autoSteerVerification: false,
+  failOpen: true,
+  healthCheckMs: 30_000,
   pythonPath: process.env.DSH_NEURON_PYTHON || 'python',
   corePath: '',
   defaultReasoningDepth: '',
@@ -52,7 +54,7 @@ const ctx = {
 }
 
 apply(ctx, config)
-assert.equal(tools.size, 16, 'registers exactly sixteen neuron tools')
+assert.equal(tools.size, 17, 'registers exactly seventeen neuron tools')
 for (const name of [
   'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
   'neuron_verify', 'neuron_complete', 'neuron_decide', 'neuron_control',
@@ -380,6 +382,10 @@ assert.notEqual(newTaskSession.session_id, followUpSession.session_id, 'new task
 await runPreStep('重新开始')
 const restartedSession = await tools.get('neuron_status').execute({}, sessionExec)
 assert.notEqual(restartedSession.session_id, newTaskSession.session_id, 'restart gets a new session')
+
+const health = await tools.get('neuron_health').execute({}, exec)
+assert.equal(health.healthy, true, 'health monitor reports a live sidecar')
+assert.equal(health.failOpen, true, 'failOpen default is reported')
 
 for (const dispose of disposers) dispose()
 console.log('plugin integration tests passed')

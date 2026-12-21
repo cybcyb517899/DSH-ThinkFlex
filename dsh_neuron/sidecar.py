@@ -20,6 +20,7 @@ from .autonomy import AutonomyEngine, GapContext, default_registry
 from .confidence import EvidenceItem
 from .governor import Governor, GovernorSession
 from .memory import SQLiteMemoryEngine
+from .memory.privacy import redact_secrets
 from .memory.task_store import TaskSessionStore
 
 SIDECAR_PROTOCOL_VERSION = 1
@@ -41,6 +42,7 @@ class Sidecar:
         self.by_session_id: dict[str, str] = {}
         self.start_requests: dict[str, dict[str, Any]] = {}
         self.task_store = task_store or TaskSessionStore()
+        self.memory_persisted: set[str] = set()
 
     # ------------------------------------------------------------------ helpers
     def _get(self, key: Optional[str]) -> Any:
@@ -147,6 +149,10 @@ class Sidecar:
         result["initial_decision"] = (
             session.initial_decision.to_dict() if session.initial_decision else None
         )
+        if request.get("memory", True):
+            result["memory_hints"] = self._memory_hints(task_text)
+        else:
+            result["memory_hints"] = []
         return result
 
     def _round(self, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -184,6 +190,29 @@ class Sidecar:
         status = self.autonomy.status()
         status.pop("audit", None)
         return status
+
+    def _memory_hints(self, task_text: str, limit: int = 3) -> list[dict[str, Any]]:
+        """Retrieve relevant prior experience while keeping secrets out."""
+        try:
+            records = self.governor.memory.search(task_text, limit=max(1, int(limit)))
+        except Exception:
+            return []
+        hints: list[dict[str, Any]] = []
+        for record in records:
+            summary = redact_secrets(record.summary)
+            if len(summary) > 600:
+                summary = summary[:597] + "..."
+            hints.append(
+                {
+                    "record_id": record.record_id,
+                    "task_id": record.task_id,
+                    "kind": record.kind,
+                    "summary": summary,
+                    "tags": [redact_secrets(tag) for tag in record.tags],
+                    "created_at": record.created_at,
+                }
+            )
+        return hints
 
     @staticmethod
     def _string_list(value: Any) -> list[str]:
@@ -273,6 +302,16 @@ class Sidecar:
                     unfinished_parts=request.get("unfinished_parts") or [],
                 )
                 result = self._result_for(session)
+                if (
+                    session.completed
+                    and request.get("persist_memory", True)
+                    and session.session_id not in self.memory_persisted
+                ):
+                    records = session.persist_memory(
+                        include_reasoning=bool(request.get("include_reasoning", True))
+                    )
+                    self.memory_persisted.add(session.session_id)
+                    result["memory_records"] = [record.record_id for record in records]
             elif op == "memory_persist":
                 session = self._get(request.get("key"))
                 records = session.persist_memory(
@@ -293,6 +332,13 @@ class Sidecar:
                     kind=request.get("kind"),
                 )
                 result = {"records": [record.to_dict() for record in records]}
+            elif op == "memory_delete":
+                record_id = str(request.get("record_id") or "").strip()
+                if not record_id:
+                    raise ValueError("memory_delete requires record_id")
+                result = {"deleted": bool(self.governor.memory.delete(record_id))}
+            elif op == "memory_clear":
+                result = {"deleted": int(self.governor.memory.clear())}
             elif op == "autonomy_discover":
                 task = request.get("task")
                 if not isinstance(task, str) or not task.strip():
@@ -458,10 +504,14 @@ class Sidecar:
 
 
 def main() -> int:
-    memory = None
     memory_db = os.environ.get("DSH_NEURON_MEMORY_DB", "").strip()
-    if memory_db:
-        memory = SQLiteMemoryEngine(memory_db)
+    if not memory_db:
+        state_dir = os.environ.get("DSH_NEURON_STATE_DIR", "").strip()
+        if not state_dir:
+            state_dir = os.path.join(os.path.expanduser("~"), ".dsh-neuron")
+        os.makedirs(state_dir, exist_ok=True)
+        memory_db = os.path.join(state_dir, "memory.sqlite3")
+    memory = SQLiteMemoryEngine(memory_db)
     Sidecar(memory=memory).loop()
     return 0
 

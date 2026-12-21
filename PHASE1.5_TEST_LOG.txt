@@ -1,0 +1,37 @@
+﻿$ python -m unittest discover -s tests -q
+python.exe : ----------------------------------------------------------------------
+At line:3 char:7
++ $py = & python -m unittest discover -s tests -q 2>&1 | Out-String
++       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (---------------...---------------:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Ran 208 tests in 0.570s
+
+OK
+Offline Baseline vs Governor experiment
+  wrote: C:\Users\c'y'b\AppData\Local\Temp\tmp3zu4gnmw\baseline-vs-governor.json
+  wrote: C:\Users\c'y'b\AppData\Local\Temp\tmp3zu4gnmw\baseline-vs-governor.md
+
+  correct_outcome_rate: baseline=0.250 governor=1.000
+  answer_quality:        baseline=0.458 governor=0.869
+  model_calls_total:     baseline=21 governor=16
+  tokens_total:          baseline=4880 governor=4080
+  repetition_rate:       baseline=0.333 governor=0.125
+  budget_compliance:     baseline=0.875 governor=1.000
+
+$ npm --prefix dsh_plugin test
+
+> dsh-neuron-governor@0.1.0 test
+> node tests/plugin.test.mjs
+
+plugin integration tests passed
+node.exe : governor sidecar stopped (exit 0)
+At line:1 char:1
++ & "E:\cyb1/node.exe" "E:\cyb1/node_modules/npm/bin/npm-cli.js" --pref ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (governor sidecar stopped (exit 0):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+$ node dsh_plugin/tests/failclosed.test.mjs
+fail-closed integration test passed

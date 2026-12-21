@@ -247,6 +247,22 @@ export function apply(ctx, rawConfig) {
     return result
   }
 
+  const injectMemoryHints = (payload, result) => {
+    const hints = Array.isArray(result?.memory_hints) ? result.memory_hints : []
+    if (!hints.length) return
+    const lines = hints
+      .map((hint) => `- [${hint.kind}] ${hint.summary}`)
+      .join('\n')
+    payload.agent.steer(createUserMessage({
+      content: [{
+        type: 'text',
+        text: 'Relevant prior task memory (advisory, may be stale or wrong; verify before relying on it):\n'
+          + lines,
+      }],
+      source: { kind: 'user' },
+    }))
+  }
+
   const tool = (options) => defineTool({
     name: options.name,
     description: options.description,
@@ -298,6 +314,45 @@ export function apply(ctx, rawConfig) {
     parameters: {},
     async run(_args, key) {
       return compact(await bridge.status(key))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_memory',
+    description: 'Search, list, or delete DSH Neuron cross-task memory. '
+      + 'Use action=clear to delete all records; action=delete requires record_id.',
+    parameters: {
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['search', 'recent', 'delete', 'clear'],
+        description: 'search, recent, delete or clear.',
+      },
+      query: { type: 'string' },
+      record_id: { type: 'string' },
+      limit: { type: 'integer' },
+    },
+    async run(args) {
+      if (args.action === 'clear') {
+        return cleanJson(await bridge.request({ op: 'memory_clear' }))
+      }
+      if (args.action === 'delete') {
+        return cleanJson(await bridge.request({
+          op: 'memory_delete',
+          record_id: args.record_id,
+        }))
+      }
+      if (args.action === 'search') {
+        return cleanJson(await bridge.request({
+          op: 'memory_search',
+          query: args.query ?? '',
+          limit: args.limit ?? 5,
+        }))
+      }
+      return cleanJson(await bridge.request({
+        op: 'memory_recent',
+        limit: args.limit ?? 10,
+      }))
     },
   }))
 
@@ -565,7 +620,8 @@ export function apply(ctx, rawConfig) {
     try {
       const existing = activeControlledAgents.has(key)
       if (intent === 'restart' || intent === 'new') {
-        await startSession(key, text)
+        const started = await startSession(key, text)
+        injectMemoryHints(payload, started)
       } else if (!existing) {
         // DSH may have restarted since this agent's last task.  Recover the
         // persisted task before falling back to a brand-new session.
@@ -573,12 +629,14 @@ export function apply(ctx, rawConfig) {
           const resumed = await bridge.request({ op: 'resume', key })
           const completed = Boolean(resumed?.session?.completed)
           if (completed && intent !== 'continue' && intent !== 'retry') {
-            await startSession(key, text)
+            const started = await startSession(key, text)
+            injectMemoryHints(payload, started)
           } else {
             activeControlledAgents.add(key)
           }
         } catch {
-          await startSession(key, text)
+          const started = await startSession(key, text)
+          injectMemoryHints(payload, started)
         }
       } else {
         // A follow-up message belongs to the active task unless the user
@@ -587,7 +645,8 @@ export function apply(ctx, rawConfig) {
         const status = await bridge.status(key)
         const completed = Boolean(status?.session?.completed)
         if (completed && intent !== 'continue' && intent !== 'retry') {
-          await startSession(key, text)
+          const started = await startSession(key, text)
+          injectMemoryHints(payload, started)
         }
       }
     } catch (error) {
@@ -659,6 +718,21 @@ export function apply(ctx, rawConfig) {
   })
 
   ctx.on('tools/pre-execute', async (exec, next) => {
+    const preKey = String(exec.agent?.id ?? '')
+    if (
+      !config.failOpen
+      && exec.agent
+      && activeControlledAgents.has(preKey)
+      && !String(exec.name).startsWith('neuron_')
+    ) {
+      const healthy = await checkHealth()
+      if (!healthy) {
+        return {
+          kind: 'deny',
+          reason: `dsh-neuron: governance sidecar unhealthy (${lastBridgeError ?? 'unknown'}) and failOpen=false; refusing tool execution.`,
+        }
+      }
+    }
     const decision = await next()
     if (decision.kind !== 'allow') return decision
     if (exec.name === 'neuron_control' && exec.agent && exec.arguments?.action === 'confirm') {
@@ -817,7 +891,15 @@ export function apply(ctx, rawConfig) {
         }))
       }
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-neuron: turn-stopping hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      bridgeHealthy = false
+      lastBridgeError = error instanceof Error ? error.message : String(error)
+      if (!config.failOpen) {
+        payload.agent.cancel({
+          kind: 'hook',
+          reason: 'dsh-neuron: governance sidecar unavailable and failOpen=false; refusing to finalize the turn.',
+        })
+      }
+      ctx.logger?.warn?.(`dsh-neuron: turn-stopping hook failed: ${lastBridgeError}`)
     }
   })
 }
