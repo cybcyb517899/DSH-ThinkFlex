@@ -6,13 +6,13 @@
 
 > **边界**：本仓库**不替换底层语言模型**，不接入 FPGA/神经元硬件，也不伪造 DSH 内部钩子。核心只依赖 Python 标准库，可脱离 DSH 运行与测试。**Phase 2 的真实 DSH 适配器已实现**：见 [`dsh_plugin/`](dsh_plugin/README.md)；源码核验与验证证据见 [`docs/phase2-adapter-report.md`](docs/phase2-adapter-report.md)。Phase 3 见 [`docs/phase3-evaluation.md`](docs/phase3-evaluation.md)，Phase 4 见 [`docs/phase4-memory.md`](docs/phase4-memory.md)，Phase 5 见 [`docs/phase5-neural-experiment.md`](docs/phase5-neural-experiment.md)，Phase 6 见 [`docs/phase6-autonomous-cognition.md`](docs/phase6-autonomous-cognition.md)。
 
-> **命名说明**：项目现名 **DSH-ThinkFlex**。为兼容现有安装与调用，Python 包名 `dsh_neuron`、工具前缀 `neuron_*` 以及本地目录 `work/dsh-neuron` 暂时保留；插件包名与插件 ID 已更新为 `dsh-thinkflex-governor` / `dsh-thinkflex`。GitHub 仓库 URL 仍指向旧的 `dsh-neuron`，待仓库重命名后再同步。
+> **命名说明**：项目现名 **DSH-ThinkFlex**。为兼容现有安装与调用，Python 包名 `dsh_neuron`、工具前缀 `neuron_*` 以及本地目录 `work/dsh-neuron` 暂时保留；插件包名与插件 ID 已更新为 `dsh-thinkflex-governor` / `dsh-thinkflex`。GitHub 仓库已重命名为 `DSH-ThinkFlex`。
 
 ---
 
 ## 云端构建
 
-- GitHub 仓库（公开）：<https://github.com/cybcyb517899/dsh-neuron>
+- GitHub 仓库（公开）：<https://github.com/cybcyb517899/DSH-ThinkFlex>
 - GitHub Actions：`.github/workflows/ci.yml`
   - `python` job：Python 3.13，运行全部 202 个 unittest
   - `plugin` job：Node 24，安装 `@deepseek-ai/*` 0.2.1-rc.5 测试依赖，校验内嵌 Python 副本一致，运行真实插件集成测试
