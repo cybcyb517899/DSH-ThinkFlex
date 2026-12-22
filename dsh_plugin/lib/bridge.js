@@ -33,7 +33,7 @@ export class GovernorBridge {
     if (this.closed) throw new Error('governor bridge is closed')
     if (this.proc && this.proc.exitCode === null && !this.proc.killed) return
     if (!this.corePath || !existsSync(this.corePath)) {
-      throw new Error(`dsh-neuron corePath does not exist: ${this.corePath}`)
+      throw new Error(`dsh-thinkflex corePath does not exist: ${this.corePath}`)
     }
     const env = {
       ...process.env,
@@ -52,7 +52,7 @@ export class GovernorBridge {
     this.proc.stderr.setEncoding('utf8')
     this.proc.stderr.on('data', (chunk) => {
       for (const line of chunk.split(/\r?\n/)) {
-        if (line.trim()) this._log('warn', `[dsh-neuron sidecar] ${line}`)
+        if (line.trim()) this._log('warn', `[dsh-thinkflex sidecar] ${line}`)
       }
     })
     this.proc.on('error', (error) => {

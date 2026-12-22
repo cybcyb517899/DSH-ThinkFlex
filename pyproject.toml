@@ -3,13 +3,13 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dsh-neuron"
+name = "dsh-thinkflex"
 version = "0.1.0"
-description = "DSH Neuron Cognitive Governor — Phase 1 standalone scheduling core"
+description = "DSH-ThinkFlex Cognitive Governor — Phase 1 standalone scheduling core"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-authors = [{name = "DSH Neuron"}]
+authors = [{name = "DSH-ThinkFlex"}]
 dependencies = []
 
 [tool.setuptools.packages.find]

@@ -1,4 +1,4 @@
-"""Shared data structures for the DSH Neuron Cognitive Governor.
+"""Shared data structures for the DSH-ThinkFlex Cognitive Governor.
 
 The four public records follow section 6 of the Phase 1 specification:
 TaskContext, ReasoningBudget, CognitionState and GovernorDecision.  Additional

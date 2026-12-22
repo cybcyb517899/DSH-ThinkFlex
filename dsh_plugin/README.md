@@ -1,4 +1,4 @@
-# dsh-neuron-governor — DSH Phase 2 Adapter
+# dsh-thinkflex-governor — DSH Phase 2 Adapter
 
 Real Cordis plugin for **DeepSeek Harness 0.2.1-rc.5**, built against the open-source
 `deepseek-harness` tag `dsh-v0.2.1-rc.5` (commit
@@ -31,7 +31,7 @@ dsh plugin --profile neuron-test add "file:E:\新建文件夹\PROJECT-BACKUP-202
 
 # 3. add it to dsh.profile.bundles (profile package.json)
 #    or use the plugin manager's enable action. Example:
-#    "dsh-neuron-governor" after "@deepseek-ai/dsh-base"
+#    "dsh-thinkflex-governor" after "@deepseek-ai/dsh-base"
 
 # 4. inspect the composed tree
 dsh --profile neuron-test --dump-config
@@ -63,7 +63,7 @@ set `corePath` in the row config to `work/dsh-neuron`.
 ## Configuration
 
 ```yaml
-- id: dsh-neuron
+- id: dsh-thinkflex
   config:
     enabled: true
     autostart: true

@@ -3,7 +3,7 @@ Phase 2 real-DSH validation evidence
 
 DSH version: 0.2.1-rc.5
 Profile: neuron-test
-Plugin bundle: dsh-neuron-governor (dsh_plugin/)
+Plugin bundle: dsh-thinkflex-governor (dsh_plugin/)
 Session: session-76f049a4-5378-4617-9f0a-3ca2637732fb
 Session log:
   C:\Users\c'y'b\.dsh\sessions\--E-~65B0~5EFA~6587~4EF6~5939-PROJECT-BACKUP-20261105-0407--\session-76f049a4-5378-4617-9f0a-3ca2637732fb\session.v4.jsonl.zstd

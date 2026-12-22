@@ -126,7 +126,7 @@ BASELINE_SYSTEM = (
 )
 
 GOVERNOR_SYSTEM = (
-    "You are governed by DSH Neuron. For every artifact named in the question, "
+    "You are governed by DSH-ThinkFlex. For every artifact named in the question, "
     "you MUST call the lookup tool and use the returned fact before answering. "
     "If you answer without the required verified lookups, the governor will reject "
     "the answer and ask you to verify it. Do not claim a code you did not observe. "

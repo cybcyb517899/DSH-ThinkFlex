@@ -74,10 +74,10 @@ def cmd_info(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="dsh-neuron",
-        description="DSH Neuron Cognitive Governor (Phase 1 standalone core)",
+        prog="dsh-thinkflex",
+        description="DSH-ThinkFlex Cognitive Governor (Phase 1 standalone core)",
     )
-    parser.add_argument("--version", action="version", version=f"dsh-neuron {__version__}")
+    parser.add_argument("--version", action="version", version=f"dsh-thinkflex {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     classify = subparsers.add_parser("classify", help="classify one task and show the initial decision")

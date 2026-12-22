@@ -1,4 +1,4 @@
-"""SQLite-backed cross-task memory for DSH Neuron.
+"""SQLite-backed cross-task memory for DSH-ThinkFlex.
 
 The store keeps episodic, semantic and reasoning records in one small SQLite
 database.  Search is deliberately simple and deterministic (token matching over

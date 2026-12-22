@@ -1,5 +1,5 @@
 /**
- * DSH Neuron Cognitive Governor — real Cordis plugin for DSH 0.2.1-rc.5.
+ * DSH-ThinkFlex Cognitive Governor — real Cordis plugin for DSH 0.2.1-rc.5.
  *
  * Verified against the open-source deepseek-harness tag dsh-v0.2.1-rc.5
  * (commit b830ec950faba0a46dda564be3e2d854afed94f1).
@@ -20,7 +20,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import Schema from '@deepseek-ai/schemastery'
 import { GovernorBridge } from './bridge.js'
 
-export const name = 'dsh-neuron'
+export const name = 'dsh-thinkflex'
 export const inject = ['tools']
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -213,7 +213,7 @@ export function apply(ctx, rawConfig) {
     pendingUsageWrites.set(key, writes)
     const tracked = promise
       .catch((error) => {
-        ctx.logger?.warn?.(`dsh-neuron: token usage record failed: ${error instanceof Error ? error.message : String(error)}`)
+        ctx.logger?.warn?.(`dsh-thinkflex: token usage record failed: ${error instanceof Error ? error.message : String(error)}`)
       })
       .finally(() => {
         writes.delete(tracked)
@@ -319,7 +319,7 @@ export function apply(ctx, rawConfig) {
 
   ctx.tools.register(tool({
     name: 'neuron_memory',
-    description: 'Search, list, or delete DSH Neuron cross-task memory. '
+    description: 'Search, list, or delete DSH-ThinkFlex cross-task memory. '
       + 'Use action=clear to delete all records; action=delete requires record_id.',
     parameters: {
       action: {
@@ -764,7 +764,7 @@ export function apply(ctx, rawConfig) {
         }
       }
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-neuron: failed to start/resume session: ${error instanceof Error ? error.message : String(error)}`)
+      ctx.logger?.warn?.(`dsh-thinkflex: failed to start/resume session: ${error instanceof Error ? error.message : String(error)}`)
     }
     return decision
   })
@@ -785,7 +785,7 @@ export function apply(ctx, rawConfig) {
       const maxCalls = Number(budget.max_model_calls)
       const usedCalls = Number(budget.consumed_model_calls)
       if (maxCalls > 0 && usedCalls >= maxCalls) {
-        payload.agent.cancel({ kind: 'hook', reason: `dsh-neuron: model-call budget exhausted (${usedCalls}/${maxCalls})` })
+        payload.agent.cancel({ kind: 'hook', reason: `dsh-thinkflex: model-call budget exhausted (${usedCalls}/${maxCalls})` })
         return callConfig
       }
       const reservations = tokenReservations.get(key) ?? []
@@ -798,7 +798,7 @@ export function apply(ctx, rawConfig) {
       if (remaining <= 0) {
         payload.agent.cancel({
           kind: 'hook',
-          reason: `dsh-neuron: output-token budget exhausted `
+          reason: `dsh-thinkflex: output-token budget exhausted `
             + `(consumed=${budget.consumed_tokens}, reserved=${reserved}, limit=${budget.max_output_tokens})`,
         })
         return callConfig
@@ -808,7 +808,7 @@ export function apply(ctx, rawConfig) {
       if (allowed <= 0) {
         payload.agent.cancel({
           kind: 'hook',
-          reason: `dsh-neuron: output-token budget has no usable tokens left (limit=${budget.max_output_tokens})`,
+          reason: `dsh-thinkflex: output-token budget has no usable tokens left (limit=${budget.max_output_tokens})`,
         })
         return callConfig
       }
@@ -821,10 +821,10 @@ export function apply(ctx, rawConfig) {
       if (!config.failOpen) {
         payload.agent.cancel({
           kind: 'hook',
-          reason: 'dsh-neuron: governance sidecar unavailable and failOpen=false; refusing governed model request.',
+          reason: 'dsh-thinkflex: governance sidecar unavailable and failOpen=false; refusing governed model request.',
         })
       }
-      ctx.logger?.warn?.(`dsh-neuron: request budget hook failed: ${lastBridgeError}`)
+      ctx.logger?.warn?.(`dsh-thinkflex: request budget hook failed: ${lastBridgeError}`)
       return callConfig
     } finally {
       releaseRequestSlot(key)
@@ -843,7 +843,7 @@ export function apply(ctx, rawConfig) {
       if (!healthy) {
         return {
           kind: 'deny',
-          reason: `dsh-neuron: governance sidecar unhealthy (${lastBridgeError ?? 'unknown'}) and failOpen=false; refusing tool execution.`,
+          reason: `dsh-thinkflex: governance sidecar unhealthy (${lastBridgeError ?? 'unknown'}) and failOpen=false; refusing tool execution.`,
         }
       }
     }
@@ -857,14 +857,14 @@ export function apply(ctx, rawConfig) {
           if (status.session?.requires_confirmation) {
             return {
               kind: 'ask',
-              reason: 'dsh-neuron: high-error-cost task requires user confirmation before it can be finalized.',
+              reason: 'dsh-thinkflex: high-error-cost task requires user confirmation before it can be finalized.',
               displayReason: {
                 en: 'The Cognitive Governor requires your confirmation before this task can be finalized.',
               },
             }
           }
         } catch (error) {
-          ctx.logger?.warn?.(`dsh-neuron: confirmation hook failed: ${error instanceof Error ? error.message : String(error)}`)
+          ctx.logger?.warn?.(`dsh-thinkflex: confirmation hook failed: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
     }
@@ -875,7 +875,7 @@ export function apply(ctx, rawConfig) {
       const planId = String(exec.arguments?.plan_id ?? 'unknown')
       return {
         kind: 'ask',
-        reason: 'dsh-neuron: approving a research plan requires user authorization.',
+        reason: 'dsh-thinkflex: approving a research plan requires user authorization.',
         displayReason: {
           en: `Approve research plan ${planId} for a registered read-only experiment?`,
         },
@@ -886,7 +886,7 @@ export function apply(ctx, rawConfig) {
       const experiment = String(exec.arguments?.experiment ?? 'unknown')
       return {
         kind: 'ask',
-        reason: 'dsh-neuron: executing a research experiment requires user authorization.',
+        reason: 'dsh-thinkflex: executing a research experiment requires user authorization.',
         displayReason: {
           en: `Execute read-only experiment ${experiment} for plan ${planId}?`,
         },
@@ -905,14 +905,14 @@ export function apply(ctx, rawConfig) {
       if (maxTools > 0 && usedTools >= maxTools) {
         return {
           kind: 'deny',
-          reason: `dsh-neuron: tool-call budget exhausted (${usedTools}/${maxTools}). `
+          reason: `dsh-thinkflex: tool-call budget exhausted (${usedTools}/${maxTools}). `
             + 'Use the remaining evidence to answer, or ask the user for permission to continue.',
         }
       }
       await bridge.request({ op: 'record', key, kind: 'tool_call', count: 1 })
       return decision
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-neuron: tool budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      ctx.logger?.warn?.(`dsh-thinkflex: tool budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
       return decision
     }
   })
@@ -980,7 +980,7 @@ export function apply(ctx, rawConfig) {
       const result = await bridge.request({ op: 'decide', key })
       const decision = result.decision ?? result.session?.last_decision
       if (!decision) return
-      ctx.logger?.info?.(`dsh-neuron turn ${payload.turn}: ${decision.action} (${decision.reason})`)
+      ctx.logger?.info?.(`dsh-thinkflex turn ${payload.turn}: ${decision.action} (${decision.reason})`)
       if (config.autoSteerVerification && decision.action === 'verify') {
         payload.agent.steer(createUserMessage({
           content: [{
@@ -1010,10 +1010,10 @@ export function apply(ctx, rawConfig) {
       if (!config.failOpen) {
         payload.agent.cancel({
           kind: 'hook',
-          reason: 'dsh-neuron: governance sidecar unavailable and failOpen=false; refusing to finalize the turn.',
+          reason: 'dsh-thinkflex: governance sidecar unavailable and failOpen=false; refusing to finalize the turn.',
         })
       }
-      ctx.logger?.warn?.(`dsh-neuron: turn-stopping hook failed: ${lastBridgeError}`)
+      ctx.logger?.warn?.(`dsh-thinkflex: turn-stopping hook failed: ${lastBridgeError}`)
     }
   })
 }

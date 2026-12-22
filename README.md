@@ -1,10 +1,12 @@
-# DSH Neuron — Cognitive Governor
+# DSH-ThinkFlex — Cognitive Governor
 
 **AI 认知调度与过度思考控制系统 · Phase 1–6**
 
 本仓库实现了任务书规定的 Phase 1 可独立运行核心：根据任务难度、证据充分程度、错误成本和预算，选择推理模式、分配资源、检测重复推理、评估置信度，并决定停止、验证、澄清或继续。后续阶段已继续完成 Phase 2 DSH 适配器、Phase 3 评估、Phase 4 记忆、Phase 5 仿生神经元首轮实验和 Phase 6 自主认知首版。
 
 > **边界**：本仓库**不替换底层语言模型**，不接入 FPGA/神经元硬件，也不伪造 DSH 内部钩子。核心只依赖 Python 标准库，可脱离 DSH 运行与测试。**Phase 2 的真实 DSH 适配器已实现**：见 [`dsh_plugin/`](dsh_plugin/README.md)；源码核验与验证证据见 [`docs/phase2-adapter-report.md`](docs/phase2-adapter-report.md)。Phase 3 见 [`docs/phase3-evaluation.md`](docs/phase3-evaluation.md)，Phase 4 见 [`docs/phase4-memory.md`](docs/phase4-memory.md)，Phase 5 见 [`docs/phase5-neural-experiment.md`](docs/phase5-neural-experiment.md)，Phase 6 见 [`docs/phase6-autonomous-cognition.md`](docs/phase6-autonomous-cognition.md)。
+
+> **命名说明**：项目现名 **DSH-ThinkFlex**。为兼容现有安装与调用，Python 包名 `dsh_neuron`、工具前缀 `neuron_*` 以及本地目录 `work/dsh-neuron` 暂时保留；插件包名与插件 ID 已更新为 `dsh-thinkflex-governor` / `dsh-thinkflex`。GitHub 仓库 URL 仍指向旧的 `dsh-neuron`，待仓库重命名后再同步。
 
 ---
 

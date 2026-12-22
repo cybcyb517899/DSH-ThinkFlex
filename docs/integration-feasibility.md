@@ -71,7 +71,7 @@ DSH Host (Node/Cordis)
 ```text
 dsh-neuron-plugin/
 ├─ package.json        # dsh.bundle.patch；peerDependencies 指向实际 DSH 版本
-├─ cordis.patch.yml    # insert: id: dsh-neuron, name: <package>, config: ...
+├─ cordis.patch.yml    # insert: id: dsh-thinkflex, name: <package>, config: ...
 ├─ lib/index.js        # 插件入口：name / inject / apply
 ├─ src/
 │  ├─ bridge.ts        # 与 Python sidecar 或 TS 核心通信

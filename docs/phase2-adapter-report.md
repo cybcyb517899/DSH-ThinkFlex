@@ -42,7 +42,7 @@
 
 ```text
 dsh_plugin/
-├─ package.json             # dsh.bundle.patch; name dsh-neuron-governor
+├─ package.json             # dsh.bundle.patch; name dsh-thinkflex-governor
 ├─ cordis.patch.yml         # insert id dsh-neuron
 ├─ lib/index.js             # Cordis plugin: tools + hooks
 ├─ lib/bridge.js            # Node ↔ Python JSON-lines bridge
@@ -92,7 +92,7 @@ dsh_plugin/
    plugin integration tests passed
    ```
    覆盖：8 个工具注册、pre-step 自动启动、round/evidence/verify 流程、工具预算 denial、模型调用上限 cancel 与 `maxTokens` clamp、control 操作。
-3. **真实 DSH 加载**：创建自定义 profile `neuron-test` 并加载 `dsh-neuron-governor` bundle 后，实际 session 的 `request/header` 中可见：
+3. **真实 DSH 加载**：创建自定义 profile `neuron-test` 并加载 `dsh-thinkflex-governor` bundle 后，实际 session 的 `request/header` 中可见：
    ```
    tool_count 33
    neuron_tools neuron_complete, neuron_control, neuron_decide, neuron_evidence,

@@ -22,7 +22,7 @@ Offline Baseline vs Governor experiment
 
 $ npm --prefix dsh_plugin test
 
-> dsh-neuron-governor@0.1.0 test
+> dsh-thinkflex-governor@0.1.0 test
 > node tests/plugin.test.mjs
 
 plugin integration tests passed

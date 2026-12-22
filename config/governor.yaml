@@ -1,4 +1,4 @@
-# DSH Neuron Cognitive Governor — Phase 1 default policy.
+# DSH-ThinkFlex Cognitive Governor — Phase 1 default policy.
 # All fields are optional; missing fields fall back to the built-in defaults.
 version: 1
 

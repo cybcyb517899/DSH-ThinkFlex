@@ -1,4 +1,4 @@
-"""DSH Neuron Cognitive Governor — Phase 1 standalone core."""
+"""DSH-ThinkFlex Cognitive Governor — Phase 1 standalone core."""
 from __future__ import annotations
 
 from .budget import BudgetManager, BudgetPolicy, DEFAULT_POLICIES

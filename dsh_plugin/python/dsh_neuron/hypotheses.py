@@ -1,4 +1,4 @@
-"""Structured hypothesis / counterexample ledger for DSH Neuron.
+"""Structured hypothesis / counterexample ledger for DSH-ThinkFlex.
 
 The AP-001 run exposed a gap: claims and counterexamples were stored as free
 text inside round/evidence entries, so a later counterexample did not

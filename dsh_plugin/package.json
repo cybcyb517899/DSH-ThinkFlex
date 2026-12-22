@@ -1,7 +1,7 @@
 {
-  "name": "dsh-neuron-governor",
+  "name": "dsh-thinkflex-governor",
   "version": "0.1.0",
-  "description": "DSH Neuron Cognitive Governor: outer-layer reasoning budget, repetition and verification control for DeepSeek Harness.",
+  "description": "DSH-ThinkFlex Cognitive Governor: outer-layer reasoning budget, repetition and verification control for DeepSeek Harness.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
