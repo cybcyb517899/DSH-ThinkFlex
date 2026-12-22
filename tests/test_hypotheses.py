@@ -1,0 +1,241 @@
+"""Regression tests for the hypothesis / counterexample ledger.
+
+The first fixture is the AP-001 C68 -> C69 case: an offset-circle explanation
+of the MP undercount was refuted by a direct trace of the 132 shell points
+(40 captured, 92 escaped).  AP-001 is training data for the plugin.
+"""
+from __future__ import annotations
+
+import unittest
+
+from dsh_neuron.hypotheses import HypothesisLedger
+from dsh_neuron.memory import SQLiteMemoryEngine
+from dsh_neuron.memory.task_store import TaskSessionStore
+from dsh_neuron.sidecar import Sidecar
+
+
+class HypothesisLedgerTests(unittest.TestCase):
+    def test_ap001_counterexample_refutes_and_suggests_revision(self):
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "C68",
+            "The MP undercount is caused by an offset circular finite-observer shadow.",
+        )
+        ledger.add_evidence(
+            "C68",
+            claim="fitted circles contain 3624 points vs 3756 analytic in the same X range",
+            source="results/mp_circle_fit_n32.json",
+            reliability=0.8,
+            direction="support",
+        )
+        result = ledger.add_counterexample(
+            "C68",
+            description="direct trace of 132 shell points: 40 captured, 92 escaped",
+            source="results/mp_offset_shell_check_n32.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative="a non-circular/asymmetric finite-observer surface",
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+        self.assertEqual(result["validation"]["status"], "refuted")
+        self.assertIn("boundary condition", item.revision_suggestion)
+        self.assertIn("non-circular", item.revision_suggestion)
+
+    def test_unreproduced_counterexample_does_not_refute(self):
+        ledger = HypothesisLedger()
+        item = ledger.add("H1", "candidate explanation")
+        result = ledger.add_counterexample(
+            "H1",
+            description="one unrepeated observation",
+            source="local",
+            independent=True,
+            direct=True,
+            reproducible=False,
+        )
+        self.assertEqual(item.status, "active")
+        self.assertEqual(result["validation"]["status"], "needs_reproduction")
+        self.assertEqual(item.revision_suggestion, "")
+
+    def test_invalid_counterexample_is_rejected(self):
+        ledger = HypothesisLedger()
+        item = ledger.add("H2", "candidate explanation")
+        result = ledger.add_counterexample(
+            "H2",
+            description="not an independent test",
+            source="local",
+            independent=False,
+            direct=True,
+            reproducible=True,
+        )
+        self.assertEqual(item.status, "active")
+        self.assertEqual(result["validation"]["status"], "rejected")
+        self.assertIn("not_independent", result["validation"]["reasons"])
+
+    def test_conflicting_evidence_is_detected(self):
+        ledger = HypothesisLedger()
+        ledger.add("H3", "candidate explanation")
+        ledger.add_evidence(
+            "H3", claim="support", source="a", reliability=0.7, direction="support"
+        )
+        result = ledger.add_evidence(
+            "H3", claim="against", source="b", reliability=0.7, direction="against"
+        )
+        self.assertTrue(result["conflict"])
+        self.assertTrue(ledger.get("H3").conflict)
+
+    def test_persistence_roundtrip(self):
+        memory = SQLiteMemoryEngine(":memory:")
+        ledger = HypothesisLedger(memory)
+        ledger.add("H4", "candidate explanation")
+        ledger.add_counterexample(
+            "H4",
+            description="valid direct test",
+            source="local",
+            independent=True,
+            direct=True,
+            reproducible=True,
+        )
+        reloaded = HypothesisLedger(memory)
+        item = reloaded.get("H4")
+        self.assertIsNotNone(item)
+        self.assertEqual(item.status, "refuted")
+        self.assertIn("boundary condition", item.revision_suggestion)
+
+
+class SidecarHypothesisTests(unittest.TestCase):
+    def test_sidecar_exposes_hypothesis_workflow(self):
+        memory = SQLiteMemoryEngine(":memory:")
+        sidecar = Sidecar(memory=memory, task_store=TaskSessionStore(":memory:"))
+        added = sidecar.handle(
+            {
+                "op": "hypothesis_add",
+                "hypothesis_id": "C68",
+                "statement": "The MP undercount is caused by an offset circular shadow.",
+            }
+        )
+        self.assertTrue(added["ok"])
+        result = sidecar.handle(
+            {
+                "op": "hypothesis_counterexample",
+                "hypothesis_id": "C68",
+                "description": "40 of 132 shell points are still captured",
+                "source": "results/mp_offset_shell_check_n32.json",
+                "independent": True,
+                "direct": True,
+                "reproducible": True,
+            }
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["result"]["hypothesis"]["status"], "refuted")
+        self.assertIn("revision_suggestion", result["result"])
+        listed = sidecar.handle({"op": "hypothesis_list", "status": "refuted"})
+        self.assertTrue(listed["ok"])
+        self.assertEqual(len(listed["result"]["hypotheses"]), 1)
+
+    def test_collect_counter_evidence_updates_ledger(self):
+        memory = SQLiteMemoryEngine(":memory:")
+        sidecar = Sidecar(memory=memory, task_store=TaskSessionStore(":memory:"))
+        sidecar.handle(
+            {
+                "op": "hypothesis_add",
+                "hypothesis_id": "C68",
+                "statement": "The MP undercount is caused by an offset circular shadow.",
+            }
+        )
+        sidecar.handle(
+            {
+                "op": "hypothesis_evidence",
+                "hypothesis_id": "C68",
+                "claim": "offset circle fit",
+                "source": "results/mp_circle_fit_n32.json",
+                "reliability": 0.8,
+                "direction": "support",
+            }
+        )
+        response = sidecar.handle(
+            {
+                "op": "hypothesis_collect",
+                "hypothesis_id": "C68",
+                "query": "MP undercount offset circular shadow",
+                "apply": True,
+                "candidates": [
+                    {
+                        "title": "Offset circle fit",
+                        "summary": "fitted circles versus analytic points",
+                        "source": "results/mp_circle_fit_n32.json",
+                        "stance": "support",
+                        "acquisition": "local_python_numpy",
+                    },
+                    {
+                        "title": "Direct 132-point shell trace",
+                        "summary": "40 captured, 92 escaped",
+                        "source": "results/mp_offset_shell_check_n32.json",
+                        "stance": "against",
+                        "acquisition": "local_python_numpy",
+                        "verification_status": "verified",
+                    },
+                ],
+            }
+        )
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertTrue(result["applied"])
+        self.assertEqual(len(result["counter_evidence"]), 1)
+        self.assertTrue(result["hypothesis"]["conflict"])
+        directions = [item["direction"] for item in result["hypothesis"]["evidence"]]
+        self.assertIn("against", directions)
+
+    def test_collect_valid_counterexample_refutes(self):
+        memory = SQLiteMemoryEngine(":memory:")
+        sidecar = Sidecar(memory=memory, task_store=TaskSessionStore(":memory:"))
+        sidecar.handle(
+            {
+                "op": "hypothesis_add",
+                "hypothesis_id": "C68-refute",
+                "statement": "The MP undercount is caused by an offset circular shadow.",
+            }
+        )
+        sidecar.handle(
+            {
+                "op": "hypothesis_evidence",
+                "hypothesis_id": "C68-refute",
+                "claim": "offset circle fit",
+                "source": "results/mp_circle_fit_n32.json",
+                "reliability": 0.8,
+                "direction": "support",
+            }
+        )
+        response = sidecar.handle(
+            {
+                "op": "hypothesis_collect",
+                "hypothesis_id": "C68-refute",
+                "query": "MP undercount offset circular shadow",
+                "apply": True,
+                "candidates": [
+                    {
+                        "title": "Direct 132-point shell trace",
+                        "summary": "40 captured, 92 escaped",
+                        "source": "results/mp_offset_shell_check_n32.json",
+                        "stance": "against",
+                        "acquisition": "local_python_numpy",
+                        "verification_status": "verified",
+                        "independent": True,
+                        "direct": True,
+                        "reproducible": True,
+                        "alternative": "a non-circular/asymmetric finite-observer surface",
+                    }
+                ],
+            }
+        )
+        self.assertTrue(response["ok"])
+        result = response["result"]
+        self.assertEqual(result["counterexamples_applied"], 1)
+        self.assertEqual(result["hypothesis"]["status"], "refuted")
+        self.assertTrue(result["hypothesis"]["conflict"])
+        self.assertIn("boundary condition", result["hypothesis"]["revision_suggestion"])
+
+
+if __name__ == "__main__":
+    unittest.main()

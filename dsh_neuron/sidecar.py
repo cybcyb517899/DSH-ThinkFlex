@@ -18,7 +18,10 @@ from typing import Any, Mapping, Optional
 from . import __version__
 from .autonomy import AutonomyEngine, GapContext, default_registry
 from .confidence import EvidenceItem
+from .credibility import assess_evidence_item, assess_source_credibility
+from .retrieval import rank_cases
 from .governor import Governor, GovernorSession
+from .hypotheses import HypothesisLedger
 from .memory import SQLiteMemoryEngine
 from .memory.privacy import redact_secrets
 from .memory.task_store import TaskSessionStore
@@ -35,9 +38,13 @@ class Sidecar:
         memory: Any = None,
         autonomy: Optional[AutonomyEngine] = None,
         task_store: Optional[TaskSessionStore] = None,
+        hypothesis_ledger: Optional[HypothesisLedger] = None,
     ) -> None:
         self.governor = governor or Governor(memory=memory)
         self.autonomy = autonomy or AutonomyEngine(registry=default_registry())
+        self.hypothesis_ledger = hypothesis_ledger or HypothesisLedger(
+            memory=self.governor.memory
+        )
         self.sessions: dict[str, Any] = {}
         self.by_session_id: dict[str, str] = {}
         self.start_requests: dict[str, dict[str, Any]] = {}
@@ -418,6 +425,146 @@ class Sidecar:
                 result = self.autonomy.status()
             elif op == "autonomy_experiments":
                 result = {"experiments": self.autonomy.registry.specs()}
+            elif op == "hypothesis_add":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                statement = str(request.get("statement") or "").strip()
+                if not hypothesis_id or not statement:
+                    raise ValueError("hypothesis_add requires hypothesis_id and statement")
+                item = self.hypothesis_ledger.add(hypothesis_id, statement)
+                result = {"hypothesis": item.to_dict()}
+            elif op == "hypothesis_evidence":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_evidence requires hypothesis_id")
+                result = self.hypothesis_ledger.add_evidence(
+                    hypothesis_id,
+                    claim=str(request.get("claim") or ""),
+                    source=str(request.get("source") or "unknown"),
+                    reliability=float(request.get("reliability", 0.5) or 0.5),
+                    direction=str(request.get("direction") or "support"),
+                    independent=bool(request.get("independent", True)),
+                )
+            elif op == "hypothesis_counterexample":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_counterexample requires hypothesis_id")
+                result = self.hypothesis_ledger.add_counterexample(
+                    hypothesis_id,
+                    description=str(request.get("description") or ""),
+                    source=str(request.get("source") or "unknown"),
+                    independent=bool(request.get("independent", False)),
+                    direct=bool(request.get("direct", False)),
+                    reproducible=bool(request.get("reproducible", False)),
+                    alternative=str(request.get("alternative") or ""),
+                )
+            elif op == "hypothesis_list":
+                items = self.hypothesis_ledger.list(status=request.get("status"))
+                result = {"hypotheses": [item.to_dict() for item in items]}
+            elif op == "source_credibility":
+                raw_items = request.get("items")
+                if raw_items is not None:
+                    result = {
+                        "items": [
+                            assess_evidence_item(item).to_dict()
+                            for item in (raw_items or [])
+                        ]
+                    }
+                else:
+                    result = {
+                        "credibility": assess_source_credibility(
+                            source=str(request.get("source") or "unknown"),
+                            kind=str(request.get("kind") or "model_claim"),
+                            independent=bool(request.get("independent", True)),
+                            acquisition=str(request.get("acquisition") or "unknown"),
+                            verification_status=str(
+                                request.get("verification_status") or "unknown"
+                            ),
+                        ).to_dict()
+                    }
+            elif op == "case_rank":
+                result = rank_cases(
+                    str(request.get("query") or ""),
+                    request.get("candidates") or [],
+                    limit=int(request.get("limit") or 10),
+                )
+            elif op == "hypothesis_collect":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_collect requires hypothesis_id")
+                item = self.hypothesis_ledger.get(hypothesis_id)
+                if item is None:
+                    raise KeyError(f"unknown hypothesis: {hypothesis_id!r}")
+                query = str(request.get("query") or item.statement)
+                ranked = rank_cases(
+                    query,
+                    request.get("candidates") or [],
+                    limit=int(request.get("limit") or 10),
+                )
+                proposals = []
+                for case in ranked["counter_evidence"]:
+                    claim = str(case.get("summary") or case.get("title") or "").strip()
+                    if not claim:
+                        continue
+                    independent = bool(case.get("independent", True))
+                    direct = bool(case.get("direct", False))
+                    reproducible = bool(case.get("reproducible", False))
+                    proposals.append(
+                        {
+                            "claim": claim,
+                            "source": str(case.get("source") or "unknown"),
+                            "reliability": float(case.get("credibility") or 0.0),
+                            "direction": "against",
+                            "independent": independent,
+                            "direct": direct,
+                            "reproducible": reproducible,
+                            "alternative": str(case.get("alternative") or ""),
+                            "is_counterexample": bool(
+                                independent and direct and reproducible
+                            ),
+                        }
+                    )
+                applied = bool(request.get("apply", False))
+                applied_counterexamples = 0
+                if applied:
+                    for proposal in proposals:
+                        if proposal["is_counterexample"]:
+                            self.hypothesis_ledger.add_counterexample(
+                                hypothesis_id,
+                                description=proposal["claim"],
+                                source=proposal["source"],
+                                independent=proposal["independent"],
+                                direct=proposal["direct"],
+                                reproducible=proposal["reproducible"],
+                                alternative=proposal["alternative"],
+                            )
+                            applied_counterexamples += 1
+                        else:
+                            self.hypothesis_ledger.add_evidence(
+                                hypothesis_id,
+                                claim=proposal["claim"],
+                                source=proposal["source"],
+                                reliability=proposal["reliability"],
+                                direction="against",
+                                independent=proposal["independent"],
+                            )
+                result = {
+                    "hypothesis_id": hypothesis_id,
+                    "query": query,
+                    "ranked": ranked["ranked"],
+                    "counter_evidence": ranked["counter_evidence"],
+                    "proposals": proposals,
+                    "applied": applied,
+                    "counterexamples_applied": applied_counterexamples,
+                    "hypothesis": self.hypothesis_ledger.get(hypothesis_id).to_dict(),
+                }
+            elif op == "hypothesis_get":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_get requires hypothesis_id")
+                item = self.hypothesis_ledger.get(hypothesis_id)
+                if item is None:
+                    raise KeyError(f"unknown hypothesis: {hypothesis_id!r}")
+                result = {"hypothesis": item.to_dict()}
             elif op == "user_input":
                 session = self._get(request.get("key"))
                 session.mark_needs_user_input(str(request.get("reason") or ""))

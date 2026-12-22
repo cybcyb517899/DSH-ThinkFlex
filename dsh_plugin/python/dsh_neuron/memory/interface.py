@@ -65,17 +65,23 @@ class NullMemoryEngine:
     def recent(self, limit: int = 10, *, kind: Optional[str] = None) -> list[MemoryRecord]:
         return []
 
+    def delete(self, record_id: str) -> bool:
+        return False
+
+    def clear(self) -> int:
+        return 0
+
 
 def record_from_session(session_id: str, snapshot: Mapping[str, Any]) -> MemoryRecord:
     """Build a memory record from an audit snapshot (helper for Phase 4)."""
     task = snapshot.get("task") or {}
     state = snapshot.get("state") or {}
-    summary = str(
-        snapshot.get("final_reason")
-        or state.get("stop_reason")
-        or task.get("user_input")
-        or "session"
-    )
+    task_text = str(task.get("user_input") or "").strip()
+    reason = str(snapshot.get("final_reason") or state.get("stop_reason") or "").strip()
+    if task_text and reason and reason != task_text:
+        summary = f"{task_text} — {reason}"
+    else:
+        summary = task_text or reason or "session"
     if len(summary) > 500:
         summary = summary[:497] + "..."
     tags = [

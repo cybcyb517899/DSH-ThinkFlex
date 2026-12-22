@@ -453,6 +453,120 @@ export function apply(ctx, rawConfig) {
   }))
 
   ctx.tools.register(tool({
+    name: 'neuron_hypothesis',
+    description: 'Track a structured hypothesis, its evidence and counterexamples. '
+      + 'A counterexample only refutes when it is independent, direct and reproducible; '
+      + 'the tool then returns a revision suggestion. Use this for hypothesis conflict '
+      + 'detection and revision tracking instead of free-text claims.',
+    parameters: {
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['add', 'evidence', 'counterexample', 'collect', 'list', 'get'],
+      },
+      hypothesis_id: { type: 'string', description: 'Stable id, e.g. C68.' },
+      statement: { type: 'string', description: 'Hypothesis statement (action=add).' },
+      claim: { type: 'string', description: 'Evidence claim (action=evidence).' },
+      source: { type: 'string', description: 'Evidence/counterexample source.' },
+      reliability: { type: 'number', description: 'Source reliability, 0..1.' },
+      direction: { type: 'string', enum: ['support', 'against'] },
+      independent: { type: 'boolean' },
+      direct: { type: 'boolean' },
+      reproducible: { type: 'boolean' },
+      alternative: { type: 'string', description: 'Alternative mechanism for a revision suggestion.' },
+      status: { type: 'string', enum: ['active', 'refuted', 'revised'] },
+      query: { type: 'string', description: 'Retrieval query for action=collect.' },
+      candidates: {
+        type: 'array',
+        description: 'Candidate cases for action=collect.',
+        items: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            title: { type: 'string' },
+            summary: { type: 'string' },
+            source: { type: 'string' },
+            url: { type: 'string' },
+            stance: { type: 'string', enum: ['support', 'against', 'unknown'] },
+            kind: { type: 'string' },
+            acquisition: { type: 'string' },
+            independent: { type: 'boolean' },
+            verification_status: { type: 'string' },
+          },
+        },
+      },
+      apply: { type: 'boolean', description: 'For action=collect, record counter-evidence as against evidence.' },
+      limit: { type: 'integer' },
+    },
+    async run(args) {
+      const op = `hypothesis_${args.action}`
+      return cleanJson(await bridge.request({ op, ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_credibility',
+    description: 'Triage the credibility of one evidence source from its provenance '
+      + '(kind, acquisition, independence, verification status, local artifact or '
+      + 'recognized host). Returns score, label and reasons; this is an audit aid, '
+      + 'not a substitute for reading the source.',
+    parameters: {
+      source: { type: 'string', required: true, description: 'Source id, local artifact or URL.' },
+      kind: {
+        type: 'string',
+        enum: ['model_claim', 'tool_result', 'independent_verification', 'human'],
+      },
+      independence: { type: 'boolean', description: 'Alias for independent.' },
+      independent: { type: 'boolean' },
+      acquisition: { type: 'string', description: 'e.g. local_python_numpy, tool, web.' },
+      verification_status: {
+        type: 'string',
+        enum: ['unknown', 'unverified', 'verified', 'conflict'],
+      },
+    },
+    async run(args) {
+      const payload = { ...args }
+      if (payload.independence !== undefined && payload.independent === undefined) {
+        payload.independent = payload.independence
+      }
+      return cleanJson(await bridge.request({ op: 'source_credibility', ...payload }))
+    },
+  }))
+
+  ctx.tools.register(tool({
+    name: 'neuron_case_rank',
+    description: 'Retrieve and rank real-case evidence candidates for a hypothesis. '
+      + 'Pass candidates gathered by the agent (e.g. from literature or the web); '
+      + 'returns ranked relevance plus separate supporting and counter-evidence groups.',
+    parameters: {
+      query: { type: 'string', required: true, description: 'Hypothesis or question to retrieve for.' },
+      candidates: {
+        type: 'array',
+        required: true,
+        items: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            title: { type: 'string' },
+            summary: { type: 'string' },
+            source: { type: 'string' },
+            url: { type: 'string' },
+            stance: { type: 'string', enum: ['support', 'against', 'unknown'] },
+            kind: { type: 'string' },
+            acquisition: { type: 'string' },
+            independent: { type: 'boolean' },
+            verification_status: { type: 'string' },
+          },
+        },
+      },
+      limit: { type: 'integer' },
+    },
+    async run(args) {
+      return cleanJson(await bridge.request({ op: 'case_rank', ...args }))
+    },
+  }))
+
+  ctx.tools.register(tool({
     name: 'neuron_complete',
     description: 'Mark whether the task is complete and list completed/unfinished parts. '
       + 'The decision returned by the governor determines whether verification or user confirmation is still required.',

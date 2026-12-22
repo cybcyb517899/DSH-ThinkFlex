@@ -14,9 +14,57 @@ class EvidenceItem:
     claim: str
     reliability: float = 0.5
     independent: bool = True
+    kind: Optional[str] = None
+    source_id: str = ""
+    acquisition: str = "unknown"
+    observed_at: str = ""
+    verification_status: Optional[str] = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "reliability", clamp01(self.reliability))
+        if self.kind is not None:
+            object.__setattr__(self, "kind", str(self.kind).lower())
+        if self.verification_status is not None:
+            object.__setattr__(self, "verification_status", str(self.verification_status).lower())
+
+    @property
+    def provenance_declared(self) -> bool:
+        return self.kind is not None or self.verification_status is not None
+
+    def effective_reliability(self) -> float:
+        """Return a conservative reliability after provenance and verification caps.
+
+        Calling code that has not declared provenance yet keeps the legacy
+        behavior.  The DSH plugin always supplies ``kind`` and
+        ``verification_status``; those declarations are capped so a model cannot
+        make an assertion, an unverified tool result or an unknown source
+        reliable merely by filling in ``reliability``.
+        """
+        if not self.provenance_declared:
+            value = self.reliability
+            if not self.independent:
+                value *= 0.30
+            return clamp01(value)
+        value = self.reliability
+        kind = self.kind or "unknown"
+        status = self.verification_status or "unknown"
+        if kind == "model_claim":
+            value = min(value, 0.35)
+        elif kind == "tool_result":
+            value = min(value, 0.75)
+        elif kind != "independent_verification":
+            value = min(value, 0.25)
+        if status == "verified":
+            value = min(value, 0.75) if kind != "independent_verification" else value
+        elif status == "unverified":
+            value = min(value, 0.50)
+        elif status == "conflict":
+            value = 0.0
+        else:
+            value = min(value, 0.25)
+        if not self.independent:
+            value *= 0.5
+        return clamp01(value)
 
 
 @dataclass
@@ -32,6 +80,8 @@ class ConfidenceAssessment:
     external_info_needed: bool = False
     required_verification: bool = False
     components: dict[str, float] = field(default_factory=dict)
+    estimate_kind: str = "heuristic_estimate"
+    calibrated: bool = False
 
     @property
     def verified(self) -> bool:
@@ -54,6 +104,11 @@ def _coerce_evidence(value: Any) -> EvidenceItem:
             claim=str(value.get("claim", "")),
             reliability=float(value.get("reliability", 0.5)),
             independent=bool(value.get("independent", True)),
+            kind=value.get("kind"),
+            source_id=str(value.get("source_id", "")),
+            acquisition=str(value.get("acquisition", "unknown")),
+            observed_at=str(value.get("observed_at", "")),
+            verification_status=value.get("verification_status"),
         )
     raise TypeError(f"unsupported evidence item: {type(value)!r}")
 
@@ -102,15 +157,33 @@ class ConfidenceEvaluator:
         # reliability; non-independent corroboration earns partial credit.
         per_source: dict[str, float] = {}
         for item in items:
-            weight = item.reliability if item.independent else 0.30 * item.reliability
+            weight = item.effective_reliability()
             per_source[item.source] = max(per_source.get(item.source, 0.0), weight)
         evidence_coverage = clamp01(sum(per_source.values()) / self.expected_evidence)
 
         total = max(0, int(total_key_steps))
         verified = max(0, int(verified_key_steps))
-        verified_fraction = clamp01(verified / total) if total > 0 else 0.0
+        declared_verified_fraction = clamp01(verified / total) if total > 0 else 0.0
+        has_provenance = any(item.provenance_declared for item in items)
+        independent_verified = (
+            not has_provenance
+            or any(
+                item.kind == "independent_verification" and item.verification_status == "verified"
+                for item in items
+            )
+        )
+        # A model may claim that key steps were verified.  Without an
+        # independent verification record, that claim only earns partial
+        # credit and is explicitly labelled uncalibrated.
+        verified_fraction = (
+            declared_verified_fraction
+            if independent_verified
+            else declared_verified_fraction * 0.5
+        )
 
-        conflict_penalty = clamp01(max(0, int(conflicts)) * 0.25)
+        evidence_conflicts = sum(1 for item in items if item.verification_status == "conflict")
+        total_conflicts = max(0, int(conflicts)) + evidence_conflicts
+        conflict_penalty = clamp01(total_conflicts * 0.25)
         assumptions = [str(item) for item in unresolved_assumptions if str(item).strip()]
         questions = [str(item) for item in unresolved_questions if str(item).strip()]
 
@@ -125,11 +198,16 @@ class ConfidenceEvaluator:
             penalty += self.external_info_penalty
         objective = clamp01(base - penalty)
 
-        if conflicts > 0:
+        if total_conflicts > 0:
             status = VerificationStatus.CONFLICTING
         elif external_info_needed:
             status = VerificationStatus.NEEDS_EXTERNAL_INFO
-        elif total > 0 and verified >= total and (not required_verification or evidence_coverage >= 0.50):
+        elif (
+            total > 0
+            and verified >= total
+            and (not required_verification or independent_verified)
+            and (not required_verification or evidence_coverage >= 0.50)
+        ):
             status = VerificationStatus.VERIFIED
         elif verified > 0 or evidence_coverage > 0.0:
             status = VerificationStatus.PARTIALLY_VERIFIED
@@ -150,17 +228,21 @@ class ConfidenceEvaluator:
             verification_status=status,
             model_self_confidence=self_confidence,
             verified_fraction=verified_fraction,
-            conflicts=max(0, int(conflicts)),
+            conflicts=total_conflicts,
             unresolved_assumptions=assumptions,
             external_info_needed=bool(external_info_needed),
             required_verification=bool(required_verification),
             components={
                 "evidence_coverage": evidence_coverage,
                 "verified_fraction": verified_fraction,
+                "declared_verified_fraction": declared_verified_fraction,
+                "independent_verification_supported": 1.0 if independent_verified else 0.0,
                 "conflict_penalty": conflict_penalty,
                 "assumption_penalty": self.assumption_penalty * min(1.0, float(len(assumptions))),
                 "external_info_penalty": self.external_info_penalty if external_info_needed else 0.0,
                 "objective_confidence": objective,
                 "model_self_confidence": -1.0 if self_confidence is None else self_confidence,
             },
+            estimate_kind="heuristic_estimate",
+            calibrated=False,
         )

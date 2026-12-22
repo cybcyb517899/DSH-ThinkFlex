@@ -18,8 +18,13 @@ from typing import Any, Mapping, Optional
 from . import __version__
 from .autonomy import AutonomyEngine, GapContext, default_registry
 from .confidence import EvidenceItem
-from .governor import Governor
+from .credibility import assess_evidence_item, assess_source_credibility
+from .retrieval import rank_cases
+from .governor import Governor, GovernorSession
+from .hypotheses import HypothesisLedger
 from .memory import SQLiteMemoryEngine
+from .memory.privacy import redact_secrets
+from .memory.task_store import TaskSessionStore
 
 SIDECAR_PROTOCOL_VERSION = 1
 
@@ -32,11 +37,19 @@ class Sidecar:
         governor: Optional[Governor] = None,
         memory: Any = None,
         autonomy: Optional[AutonomyEngine] = None,
+        task_store: Optional[TaskSessionStore] = None,
+        hypothesis_ledger: Optional[HypothesisLedger] = None,
     ) -> None:
         self.governor = governor or Governor(memory=memory)
         self.autonomy = autonomy or AutonomyEngine(registry=default_registry())
+        self.hypothesis_ledger = hypothesis_ledger or HypothesisLedger(
+            memory=self.governor.memory
+        )
         self.sessions: dict[str, Any] = {}
         self.by_session_id: dict[str, str] = {}
+        self.start_requests: dict[str, dict[str, Any]] = {}
+        self.task_store = task_store or TaskSessionStore()
+        self.memory_persisted: set[str] = set()
 
     # ------------------------------------------------------------------ helpers
     def _get(self, key: Optional[str]) -> Any:
@@ -46,6 +59,67 @@ class Sidecar:
         if session is None:
             raise KeyError(f"unknown session key: {key!r}")
         return session
+
+    @staticmethod
+    def _start_request(request: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "task": str(request.get("task") or ""),
+            "hints": dict(request.get("hints") or {}),
+            "user_limits": dict(request.get("user_limits") or {}),
+            "user_preferences": dict(request.get("user_preferences") or {}),
+        }
+
+    @staticmethod
+    def _task_status(session: Any) -> str:
+        reason = None
+        if session.last_decision is not None and session.last_decision.stop_reason is not None:
+            reason = session.last_decision.stop_reason.value
+        if session.completed and reason == "COMPLETED":
+            return "completed"
+        if reason in {"BUDGET_EXHAUSTED", "FAILED", "NO_PROGRESS"}:
+            return "stopped"
+        if session.user_stop:
+            return "stopped"
+        if session.paused:
+            return "paused"
+        return "active"
+
+    def _persist(self, key: str, session: Any) -> None:
+        start_request = self.start_requests.get(key)
+        if start_request is None:
+            return
+        self.task_store.save(
+            key,
+            session_id=session.session_id,
+            start_request=start_request,
+            snapshot=session.to_persisted_state(),
+            status=self._task_status(session),
+        )
+
+    def _resume(self, request: Mapping[str, Any]) -> dict[str, Any]:
+        key = str(request.get("key") or "").strip()
+        if not key:
+            raise ValueError("resume requires a non-empty key")
+        row = self.task_store.load(key)
+        if row is None:
+            raise KeyError(f"no persisted task for key: {key!r}")
+        start_request = row["start_request"]
+        session = GovernorSession.from_persisted_state(
+            self.governor,
+            start_request,
+            row["snapshot"],
+        )
+        self.sessions[key] = session
+        self.by_session_id[session.session_id] = key
+        self.start_requests[key] = start_request
+        self.task_store.mark(key, "active")
+        result = self._result_for(session)
+        result["key"] = key
+        result["resumed"] = True
+        result["mode"] = session.mode.value
+        result["budget_level"] = session.budget_level.value
+        result["controller_plan"] = session.controller.plan().to_dict()
+        return result
 
     @staticmethod
     def _snapshot(session: Any) -> dict[str, Any]:
@@ -72,6 +146,8 @@ class Sidecar:
         )
         self.sessions[key] = session
         self.by_session_id[session.session_id] = key
+        self.start_requests[key] = self._start_request(request)
+        self._persist(key, session)
         result = self._result_for(session)
         result["key"] = key
         result["mode"] = session.mode.value
@@ -80,6 +156,10 @@ class Sidecar:
         result["initial_decision"] = (
             session.initial_decision.to_dict() if session.initial_decision else None
         )
+        if request.get("memory", True):
+            result["memory_hints"] = self._memory_hints(task_text)
+        else:
+            result["memory_hints"] = []
         return result
 
     def _round(self, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -118,6 +198,29 @@ class Sidecar:
         status.pop("audit", None)
         return status
 
+    def _memory_hints(self, task_text: str, limit: int = 3) -> list[dict[str, Any]]:
+        """Retrieve relevant prior experience while keeping secrets out."""
+        try:
+            records = self.governor.memory.search(task_text, limit=max(1, int(limit)))
+        except Exception:
+            return []
+        hints: list[dict[str, Any]] = []
+        for record in records:
+            summary = redact_secrets(record.summary)
+            if len(summary) > 600:
+                summary = summary[:597] + "..."
+            hints.append(
+                {
+                    "record_id": record.record_id,
+                    "task_id": record.task_id,
+                    "kind": record.kind,
+                    "summary": summary,
+                    "tags": [redact_secrets(tag) for tag in record.tags],
+                    "created_at": record.created_at,
+                }
+            )
+        return hints
+
     @staticmethod
     def _string_list(value: Any) -> list[str]:
         if value is None:
@@ -136,6 +239,10 @@ class Sidecar:
                 result: Any = {"protocol": SIDECAR_PROTOCOL_VERSION, "version": __version__}
             elif op == "start":
                 result = self._start(request)
+            elif op == "resume":
+                result = self._resume(request)
+            elif op == "tasks":
+                result = {"tasks": self.task_store.list_active()}
             elif op == "status":
                 result = self._result_for(self._get(request.get("key")))
             elif op == "decide":
@@ -157,6 +264,9 @@ class Sidecar:
                     session.record_elapsed(float(request.get("seconds", 0.0) or 0.0))
                 elif kind == "retry":
                     session.record_retry()
+                elif kind == "stream_interrupted":
+                    session.stream_interrupted = True
+                    session._log("stream.interrupted")
                 else:
                     raise ValueError(f"unknown record kind: {kind!r}")
                 result = self._result_for(session)
@@ -169,6 +279,11 @@ class Sidecar:
                         claim=str(item.get("claim", "")),
                         reliability=float(item.get("reliability", 0.5)),
                         independent=bool(item.get("independent", True)),
+                        kind=str(item.get("kind", "model_claim")),
+                        source_id=str(item.get("source_id", "")),
+                        acquisition=str(item.get("acquisition", "unknown")),
+                        observed_at=str(item.get("observed_at", "")),
+                        verification_status=str(item.get("verification_status", "unknown")),
                     )
                     for item in raw_items
                 ]
@@ -194,6 +309,16 @@ class Sidecar:
                     unfinished_parts=request.get("unfinished_parts") or [],
                 )
                 result = self._result_for(session)
+                if (
+                    session.completed
+                    and request.get("persist_memory", True)
+                    and session.session_id not in self.memory_persisted
+                ):
+                    records = session.persist_memory(
+                        include_reasoning=bool(request.get("include_reasoning", True))
+                    )
+                    self.memory_persisted.add(session.session_id)
+                    result["memory_records"] = [record.record_id for record in records]
             elif op == "memory_persist":
                 session = self._get(request.get("key"))
                 records = session.persist_memory(
@@ -214,6 +339,13 @@ class Sidecar:
                     kind=request.get("kind"),
                 )
                 result = {"records": [record.to_dict() for record in records]}
+            elif op == "memory_delete":
+                record_id = str(request.get("record_id") or "").strip()
+                if not record_id:
+                    raise ValueError("memory_delete requires record_id")
+                result = {"deleted": bool(self.governor.memory.delete(record_id))}
+            elif op == "memory_clear":
+                result = {"deleted": int(self.governor.memory.clear())}
             elif op == "autonomy_discover":
                 task = request.get("task")
                 if not isinstance(task, str) or not task.strip():
@@ -293,6 +425,146 @@ class Sidecar:
                 result = self.autonomy.status()
             elif op == "autonomy_experiments":
                 result = {"experiments": self.autonomy.registry.specs()}
+            elif op == "hypothesis_add":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                statement = str(request.get("statement") or "").strip()
+                if not hypothesis_id or not statement:
+                    raise ValueError("hypothesis_add requires hypothesis_id and statement")
+                item = self.hypothesis_ledger.add(hypothesis_id, statement)
+                result = {"hypothesis": item.to_dict()}
+            elif op == "hypothesis_evidence":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_evidence requires hypothesis_id")
+                result = self.hypothesis_ledger.add_evidence(
+                    hypothesis_id,
+                    claim=str(request.get("claim") or ""),
+                    source=str(request.get("source") or "unknown"),
+                    reliability=float(request.get("reliability", 0.5) or 0.5),
+                    direction=str(request.get("direction") or "support"),
+                    independent=bool(request.get("independent", True)),
+                )
+            elif op == "hypothesis_counterexample":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_counterexample requires hypothesis_id")
+                result = self.hypothesis_ledger.add_counterexample(
+                    hypothesis_id,
+                    description=str(request.get("description") or ""),
+                    source=str(request.get("source") or "unknown"),
+                    independent=bool(request.get("independent", False)),
+                    direct=bool(request.get("direct", False)),
+                    reproducible=bool(request.get("reproducible", False)),
+                    alternative=str(request.get("alternative") or ""),
+                )
+            elif op == "hypothesis_list":
+                items = self.hypothesis_ledger.list(status=request.get("status"))
+                result = {"hypotheses": [item.to_dict() for item in items]}
+            elif op == "source_credibility":
+                raw_items = request.get("items")
+                if raw_items is not None:
+                    result = {
+                        "items": [
+                            assess_evidence_item(item).to_dict()
+                            for item in (raw_items or [])
+                        ]
+                    }
+                else:
+                    result = {
+                        "credibility": assess_source_credibility(
+                            source=str(request.get("source") or "unknown"),
+                            kind=str(request.get("kind") or "model_claim"),
+                            independent=bool(request.get("independent", True)),
+                            acquisition=str(request.get("acquisition") or "unknown"),
+                            verification_status=str(
+                                request.get("verification_status") or "unknown"
+                            ),
+                        ).to_dict()
+                    }
+            elif op == "case_rank":
+                result = rank_cases(
+                    str(request.get("query") or ""),
+                    request.get("candidates") or [],
+                    limit=int(request.get("limit") or 10),
+                )
+            elif op == "hypothesis_collect":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_collect requires hypothesis_id")
+                item = self.hypothesis_ledger.get(hypothesis_id)
+                if item is None:
+                    raise KeyError(f"unknown hypothesis: {hypothesis_id!r}")
+                query = str(request.get("query") or item.statement)
+                ranked = rank_cases(
+                    query,
+                    request.get("candidates") or [],
+                    limit=int(request.get("limit") or 10),
+                )
+                proposals = []
+                for case in ranked["counter_evidence"]:
+                    claim = str(case.get("summary") or case.get("title") or "").strip()
+                    if not claim:
+                        continue
+                    independent = bool(case.get("independent", True))
+                    direct = bool(case.get("direct", False))
+                    reproducible = bool(case.get("reproducible", False))
+                    proposals.append(
+                        {
+                            "claim": claim,
+                            "source": str(case.get("source") or "unknown"),
+                            "reliability": float(case.get("credibility") or 0.0),
+                            "direction": "against",
+                            "independent": independent,
+                            "direct": direct,
+                            "reproducible": reproducible,
+                            "alternative": str(case.get("alternative") or ""),
+                            "is_counterexample": bool(
+                                independent and direct and reproducible
+                            ),
+                        }
+                    )
+                applied = bool(request.get("apply", False))
+                applied_counterexamples = 0
+                if applied:
+                    for proposal in proposals:
+                        if proposal["is_counterexample"]:
+                            self.hypothesis_ledger.add_counterexample(
+                                hypothesis_id,
+                                description=proposal["claim"],
+                                source=proposal["source"],
+                                independent=proposal["independent"],
+                                direct=proposal["direct"],
+                                reproducible=proposal["reproducible"],
+                                alternative=proposal["alternative"],
+                            )
+                            applied_counterexamples += 1
+                        else:
+                            self.hypothesis_ledger.add_evidence(
+                                hypothesis_id,
+                                claim=proposal["claim"],
+                                source=proposal["source"],
+                                reliability=proposal["reliability"],
+                                direction="against",
+                                independent=proposal["independent"],
+                            )
+                result = {
+                    "hypothesis_id": hypothesis_id,
+                    "query": query,
+                    "ranked": ranked["ranked"],
+                    "counter_evidence": ranked["counter_evidence"],
+                    "proposals": proposals,
+                    "applied": applied,
+                    "counterexamples_applied": applied_counterexamples,
+                    "hypothesis": self.hypothesis_ledger.get(hypothesis_id).to_dict(),
+                }
+            elif op == "hypothesis_get":
+                hypothesis_id = str(request.get("hypothesis_id") or "").strip()
+                if not hypothesis_id:
+                    raise ValueError("hypothesis_get requires hypothesis_id")
+                item = self.hypothesis_ledger.get(hypothesis_id)
+                if item is None:
+                    raise KeyError(f"unknown hypothesis: {hypothesis_id!r}")
+                result = {"hypothesis": item.to_dict()}
             elif op == "user_input":
                 session = self._get(request.get("key"))
                 session.mark_needs_user_input(str(request.get("reason") or ""))
@@ -335,6 +607,25 @@ class Sidecar:
                 raise ValueError(f"unknown op: {op!r}")
         except Exception as error:  # never let one bad request kill the bridge
             return {"id": request.get("id"), "ok": False, "error": f"{type(error).__name__}: {error}"}
+        key = str(request.get("key") or "")
+        if (
+            key
+            and key in self.sessions
+            and op
+            in {
+                "round",
+                "record",
+                "evidence",
+                "verification",
+                "complete",
+                "control",
+                "confirmation",
+                "user_input",
+                "tool_failed",
+                "safety",
+            }
+        ):
+            self._persist(key, self.sessions[key])
         return {"id": request.get("id"), "ok": True, "result": result}
 
     # ------------------------------------------------------------------ loop
@@ -360,10 +651,14 @@ class Sidecar:
 
 
 def main() -> int:
-    memory = None
     memory_db = os.environ.get("DSH_NEURON_MEMORY_DB", "").strip()
-    if memory_db:
-        memory = SQLiteMemoryEngine(memory_db)
+    if not memory_db:
+        state_dir = os.environ.get("DSH_NEURON_STATE_DIR", "").strip()
+        if not state_dir:
+            state_dir = os.path.join(os.path.expanduser("~"), ".dsh-neuron")
+        os.makedirs(state_dir, exist_ok=True)
+        memory_db = os.path.join(state_dir, "memory.sqlite3")
+    memory = SQLiteMemoryEngine(memory_db)
     Sidecar(memory=memory).loop()
     return 0
 

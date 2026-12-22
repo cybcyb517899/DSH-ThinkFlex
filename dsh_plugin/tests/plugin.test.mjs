@@ -54,10 +54,11 @@ const ctx = {
 }
 
 apply(ctx, config)
-assert.equal(tools.size, 17, 'registers exactly seventeen neuron tools')
+assert.equal(tools.size, 20, 'registers exactly twenty neuron tools')
 for (const name of [
   'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
-  'neuron_verify', 'neuron_complete', 'neuron_decide', 'neuron_control',
+  'neuron_verify', 'neuron_hypothesis', 'neuron_credibility', 'neuron_case_rank',
+  'neuron_complete', 'neuron_decide', 'neuron_control',
   'neuron_autonomy_discover', 'neuron_autonomy_plan', 'neuron_autonomy_approve',
   'neuron_autonomy_execute', 'neuron_autonomy_evaluate',
   'neuron_autonomy_status', 'neuron_autonomy_experiments',
@@ -350,6 +351,105 @@ assert.ok(['supported', 'refuted', 'inconclusive'].includes(evaluated.evaluation
 const autonomyStatus = await tools.get('neuron_autonomy_status').execute({}, autonomyExec)
 assert.equal(autonomyStatus.experiments, 1)
 assert.equal(autonomyStatus.evaluations, 1)
+
+// 8b. Structured hypothesis / counterexample workflow (AP-001 training fixture).
+// The sidecar memory is persistent, so use a per-run id to keep the fixture
+// idempotent across repeated test runs.
+const hypothesisId = `C68-node-${Date.now()}`
+const hypothesis = await tools.get('neuron_hypothesis').execute({
+  action: 'add',
+  hypothesis_id: hypothesisId,
+  statement: 'The MP undercount is caused by an offset circular shadow.',
+}, autonomyExec)
+assert.equal(hypothesis.hypothesis.status, 'active')
+const counterexample = await tools.get('neuron_hypothesis').execute({
+  action: 'counterexample',
+  hypothesis_id: hypothesisId,
+  description: '40 of 132 shell points are still captured',
+  source: 'results/mp_offset_shell_check_n32.json',
+  independent: true,
+  direct: true,
+  reproducible: true,
+  alternative: 'a non-circular/asymmetric finite-observer surface',
+}, autonomyExec)
+assert.equal(counterexample.hypothesis.status, 'refuted')
+assert.ok(counterexample.revision_suggestion.includes('boundary condition'))
+const storedHypothesis = await tools.get('neuron_hypothesis').execute({
+  action: 'get',
+  hypothesis_id: hypothesisId,
+}, autonomyExec)
+assert.equal(storedHypothesis.hypothesis.status, 'refuted')
+const credibility = await tools.get('neuron_credibility').execute({
+  source: 'results/mp_offset_shell_check_n32.json',
+  kind: 'tool_result',
+  independent: true,
+  acquisition: 'local_python_numpy',
+  verification_status: 'verified',
+}, autonomyExec)
+assert.equal(credibility.credibility.label, 'high')
+const cases = await tools.get('neuron_case_rank').execute({
+  query: 'MP undercount offset circular shadow',
+  candidates: [
+    {
+      title: 'Offset circle fit',
+      summary: 'Fitted circles versus analytic shadow points.',
+      source: 'results/mp_circle_fit_n32.json',
+      stance: 'support',
+      acquisition: 'local_python_numpy',
+      verification_status: 'verified',
+    },
+    {
+      title: 'Direct 132-point shell trace',
+      summary: '40 captured, 92 escaped; the offset-circle model is refuted.',
+      source: 'results/mp_offset_shell_check_n32.json',
+      stance: 'against',
+      acquisition: 'local_python_numpy',
+      verification_status: 'verified',
+    },
+  ],
+}, autonomyExec)
+assert.equal(cases.ranked[0].title, 'Offset circle fit')
+assert.equal(cases.counter_evidence.length, 1)
+const collectId = `C68-collect-node-${Date.now()}`
+await tools.get('neuron_hypothesis').execute({
+  action: 'add',
+  hypothesis_id: collectId,
+  statement: 'The MP undercount is caused by an offset circular shadow.',
+}, autonomyExec)
+await tools.get('neuron_hypothesis').execute({
+  action: 'evidence',
+  hypothesis_id: collectId,
+  claim: 'offset circle fit',
+  source: 'results/mp_circle_fit_n32.json',
+  reliability: 0.8,
+  direction: 'support',
+}, autonomyExec)
+const collected = await tools.get('neuron_hypothesis').execute({
+  action: 'collect',
+  hypothesis_id: collectId,
+  apply: true,
+  query: 'MP undercount offset circular shadow',
+  candidates: [
+    {
+      title: 'Direct 132-point shell trace',
+      summary: '40 captured, 92 escaped; the offset-circle model is refuted.',
+      source: 'results/mp_offset_shell_check_n32.json',
+      stance: 'against',
+      acquisition: 'local_python_numpy',
+      verification_status: 'verified',
+      independent: true,
+      direct: true,
+      reproducible: true,
+      alternative: 'a non-circular/asymmetric finite-observer surface',
+    },
+  ],
+}, autonomyExec)
+assert.equal(collected.applied, true)
+assert.equal(collected.counter_evidence.length, 1)
+assert.equal(collected.counterexamples_applied, 1)
+assert.equal(collected.hypothesis.status, 'refuted')
+assert.equal(collected.hypothesis.conflict, true)
+assert.ok(collected.hypothesis.revision_suggestion.includes('boundary condition'))
 
 // 9. Message -> Task -> Agent session boundary.  Follow-ups stay on the same
 // task session; explicit new-task/restart messages create a new one.
