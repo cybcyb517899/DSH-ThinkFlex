@@ -100,6 +100,39 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertEqual(item.status, "refuted")
         self.assertEqual(result["validation"]["status"], "refuted")
 
+    def test_ap001_dlam_refinement_is_not_monotone(self):
+        """Phase 6q: the finer dlambda did not move the deficit toward analytic."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-DLAM",
+            "At N=32, refining dlambda from 0.005 to 0.002 moves the ray-traced deficit closer to the analytic 6.47%.",
+        )
+        ledger.add_evidence(
+            "T2-DLAM",
+            claim="N=32 dlambda=0.005 gives 6.18%, close to analytic 6.47%",
+            source="results/five_d_raytrace_32_dlam0005.json",
+            reliability=0.8,
+            direction="support",
+        )
+        result = ledger.add_counterexample(
+            "T2-DLAM",
+            description=(
+                "N=32 dlambda=0.002 gives 5.76%: ST stays 4272, MP rises from 4008 to 4026, "
+                "so the deficit moves from 6.18% to 5.76%, away from the analytic 6.47%"
+            ),
+            source="results/five_d_raytrace_32_dlam0002.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the dlambda=0.005 agreement is not a monotone convergence trend; "
+                "the ray tracer is not dlambda-converged"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+        self.assertIn("not a monotone convergence trend", item.revision_suggestion)
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
