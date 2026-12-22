@@ -43,6 +43,63 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertIn("boundary condition", item.revision_suggestion)
         self.assertIn("non-circular", item.revision_suggestion)
 
+    def test_ap001_table2_printed_deficit_is_not_the_count_derived_value(self):
+        """Phase 6p: distinguish the printed loss fraction from count arithmetic.
+
+        AP-001's Table 2 row for a=b, b=0.45 prints a 24.0% deficit, while
+        100*(35112-26118)/35112 = 25.615%.  The 25.62% value is count-derived,
+        not the value the paper printed.
+        """
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-DEFICIT",
+            "Published Table 2 reports a 25.62% deficit for the a=b, b=0.45 row.",
+        )
+        ledger.add_evidence(
+            "T2-DEFICIT",
+            claim="100*(35112-26118)/35112 = 25.615%, so 25.62% is count-derived",
+            source="results/phase6p_table_audit.json",
+            reliability=0.9,
+            direction="support",
+        )
+        result = ledger.add_counterexample(
+            "T2-DEFICIT",
+            description=(
+                "the paper prints 24.0%; with N_cap^MP=26118 and N_loss=8444, "
+                "8444/35112=24.049%, while 26118+8444=34562 leaves residual -550"
+            ),
+            source="results/phase6p_table_audit.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the printed loss fraction is 24.0% (24.049% from the loss count); "
+                "25.62% is count-derived, not printed"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+        self.assertIn("24.0%", item.revision_suggestion)
+        self.assertIn("count-derived", item.revision_suggestion)
+
+    def test_ap001_table2_row_does_not_conserve_capacity(self):
+        """Phase 6p: the published row leaves a 550-point capacity residual."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-SUM",
+            "The published Table 2 row partitions N_cap^ST exactly into N_cap^MP + N_loss.",
+        )
+        result = ledger.add_counterexample(
+            "T2-SUM",
+            description="26118 + 8444 = 34562, which is 550 short of N_cap^ST=35112",
+            source="results/phase6p_table_audit.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertEqual(result["validation"]["status"], "refuted")
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
