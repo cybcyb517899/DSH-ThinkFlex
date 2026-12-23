@@ -133,6 +133,40 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertTrue(result["validation"]["valid"])
         self.assertIn("not a monotone convergence trend", item.revision_suggestion)
 
+    def test_ap001_resolution_sweep_does_not_reach_published_deficit(self):
+        """Phase 6r: at the paper's own N=64 the ray deficit is still ~7%, not 24%."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-RES",
+            "Increasing the grid to the paper's N=64 brings the ray-traced deficit close to the published 24.0%.",
+        )
+        ledger.add_evidence(
+            "T2-RES",
+            claim="N=48 dlambda=0.005 gives 6.92%, still near the analytic 6.47%",
+            source="results/five_d_raytrace_48_dlam0005.json",
+            reliability=0.8,
+            direction="support",
+        )
+        result = ledger.add_counterexample(
+            "T2-RES",
+            description=(
+                "N=64 dlambda=0.005 (the paper's grid) gives ST 34504/262144 and MP 32049, "
+                "deficit 7.12%, not 24.0% or 25.62%; both ST and MP remain undercounted "
+                "vs analytic grid membership (-704 and -991)"
+            ),
+            source="results/five_d_raytrace_64_dlam0005.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "grid resolution up to the paper's N=64 does not explain the published "
+                "deficit; the difference is not a small-resolution artifact"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+        self.assertIn("not a small-resolution artifact", item.revision_suggestion)
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
