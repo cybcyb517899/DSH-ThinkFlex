@@ -167,6 +167,41 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertTrue(result["validation"]["valid"])
         self.assertIn("not a small-resolution artifact", item.revision_suggestion)
 
+    def test_ap001_boundary_shell_localizes_st_undercount_at_n48_n64(self):
+        """Phase 6s: the +-0.25 shell accounts for every ST miss at N=48 and N=64."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-BND",
+            "The N=48/N=64 ST undercount is spread through the cube rather than localized at the analytic boundary.",
+        )
+        ledger.add_evidence(
+            "T2-BND",
+            claim="N=32 boundary shell already holds all 144 ST misses",
+            source="results/raytrace_boundary_diagnostic_n32.json",
+            reliability=0.8,
+            direction="against",
+        )
+        result = ledger.add_counterexample(
+            "T2-BND",
+            description=(
+                "N=48: ST shell 11416 selected, 5048 analytic inside, 4608 captured, 440 missed, "
+                "0 extra; N=64: 26904 selected, 11464 inside, 10760 captured, 704 missed, 0 extra; "
+                "both missed counts equal the full-cube ST undercount exactly. MP net undercount "
+                "is also in the shell (449-14=435, 1027-36=991) but with 14/36 extra captures."
+            ),
+            source="results/raytrace_boundary_diagnostic_n64.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the ST undercount is the discrete volume of the thin shell between the "
+                "effective capture radius ~1.98-1.99 and the analytic R=2, not a bulk effect"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+        self.assertIn("effective capture radius", item.revision_suggestion)
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
