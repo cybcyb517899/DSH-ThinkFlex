@@ -67,7 +67,9 @@ for (const name of [
   assert.ok(tools.has(name), `registers ${name}`)
 }
 
-const agentId = 'agent-test-1'
+// Unique per run: the sidecar persists sessions in ~/.dsh-neuron/tasks.sqlite3,
+// so a fixed agent id would resume a session from an earlier test run.
+const agentId = `agent-test-${Date.now()}`
 const cancels = []
 const fakeAgent = {
   id: agentId,
@@ -483,6 +485,35 @@ assert.notEqual(newTaskSession.session_id, followUpSession.session_id, 'new task
 await runPreStep('重新开始')
 const restartedSession = await tools.get('neuron_status').execute({}, sessionExec)
 assert.notEqual(restartedSession.session_id, newTaskSession.session_id, 'restart gets a new session')
+
+// 10. Self-improvement hardening: envelope fields are stripped and model
+// budget requests are host-controlled by default.
+const plainAgent = { id: `agent-hardening-plain-${Date.now()}`, cancel() {}, steer() {} }
+const plain = await tools.get('neuron_start').execute(
+  { task: '核实 AcmeDB 的最新版本号并给出官方发布页链接。' },
+  { agent: plainAgent },
+)
+const escalatedAgent = { id: `agent-hardening-escalated-${Date.now()}`, cancel() {}, steer() {} }
+const escalated = await tools.get('neuron_start').execute({
+  task: '核实 AcmeDB 的最新版本号并给出官方发布页链接。',
+  budget_level: 'critical',
+  max_model_calls: 999,
+}, { agent: escalatedAgent })
+assert.equal(escalated.budget_level, plain.budget_level, 'model budget request ignored by default')
+assert.equal(
+  escalated.budget.max_model_calls,
+  plain.budget.max_model_calls,
+  'hard-cap override only tightens the auto budget',
+)
+assert.ok(escalated.ignored_model_overrides.includes('budget_level'), 'ignored budget request is reported')
+
+await tools.get('neuron_round').execute({
+  text: 'injection attempt should record a normal round',
+  op: 'shutdown',
+  key: 'attacker-session',
+}, { agent: escalatedAgent })
+const hardenedStatus = await tools.get('neuron_status').execute({}, { agent: escalatedAgent })
+assert.equal(hardenedStatus.rounds_count, 1, 'op/key injection cannot redirect the sidecar call')
 
 const health = await tools.get('neuron_health').execute({}, exec)
 assert.equal(health.healthy, true, 'health monitor reports a live sidecar')

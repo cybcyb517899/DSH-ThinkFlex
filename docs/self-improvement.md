@@ -52,22 +52,37 @@ are denied.  A missing, malformed, or disabled grant file fails closed.
 
 ## Backlog (from the 2026-12-21 audit of `dsh_plugin/lib/index.js`)
 
-These are the first candidates the plugin may take on under this grant:
-
-1. `neuron_start` lets the model request `budget_level`, `reasoning_depth`,
-   `max_*` — the model can raise its own budget.  Move the budget decision to
-   the host/human side, or clamp model requests to host limits.
-2. `neuron_round`/`neuron_verify`/`neuron_complete` spread `...args` into the
-   sidecar request, so extra `op`/`key` keys can override the fixed operation
-   and bypass the confirmation gate.  Use explicit field allowlists and
-   `additionalProperties: false`.
-3. Exception paths in the plugin fail open; a sidecar outage can silently
-   remove budget enforcement.  Add explicit fail-closed modes.
-4. Resource limits (budget, retries, session count) have no hard cap at the
-   plugin boundary.
+1. **Done (2026-12-23):** `neuron_start` accepted model-supplied `budget_level` /
+   `reasoning_depth`; the model could raise its own mode and budget.  The
+   plugin now ignores those preferences unless the host sets
+   `allowModelBudgetRequests` in the plugin config, and reports the ignored
+   fields as `ignored_model_overrides`.  Hard limits (`max_*`) remain
+   passable because the Python core only ever clamps them downward
+   (`min(auto, requested)`).
+2. **Done (2026-12-23):** `neuron_round`/`neuron_verify`/`neuron_complete`
+   spread `...args` into the sidecar request, so extra `op`/`key` keys could
+   override the fixed operation and bypass the confirmation gate.  The tool
+   wrapper now strips `op` and `key` from every tool's arguments before the
+   handler runs, and the plumbing keeps explicit `op`/`key` on the request.
+   Covered by the JS integration test: a round call with `op: 'shutdown'`
+   and a foreign `key` still records a round on the caller's own session.
+3. **Open:** exception paths in the plugin fail open; a sidecar outage can
+   silently remove budget enforcement.  Add explicit fail-closed modes.
+4. **Open:** resource limits (budget, retries, session count) have no hard
+   cap at the plugin boundary.
+5. **Open (found while landing 1–2):** the JS integration test used a fixed
+   agent id (`agent-test-1`), so a second run on the same machine resumed the
+   persisted session in `~/.dsh-neuron/tasks.sqlite3` and could classify the
+   task differently.  The test now uses a per-run agent id.
 
 ## Change log
 
+- 2026-12-23: **First self-improvement under the grant.**  Hardened
+  `dsh_plugin/lib/index.js` against the two audit findings above
+  (`allowModelBudgetRequests` gate for `budget_level`/`reasoning_depth`;
+  `sanitizeToolArgs` strips `op`/`key`), made the JS integration test use a
+  per-run agent id, and added JS assertions for both fixes.  Python 248
+  tests OK; JS integration tests passed.
 - 2026-12-23: **Grant added.**  `dsh_neuron/self_improvement.py` implements the
   fail-closed grant; `config/self_improvement.json` records the user
   authorization; sidecar op `self_improvement` and tool `neuron_self_improve`

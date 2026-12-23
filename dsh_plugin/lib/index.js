@@ -39,6 +39,11 @@ export const Config = Schema.object({
   corePath: Schema.string().default(''),
   defaultReasoningDepth: Schema.string().default(''),
   defaultBudgetLevel: Schema.string().default(''),
+  // Self-improvement hardening: a model-facing tool must not be able to raise
+  // its own reasoning mode or budget level.  Those stay host-controlled unless
+  // the operator explicitly opts in here.  Hard limits (max_*) only ever
+  // tighten the auto budget in the Python core, so they remain passable.
+  allowModelBudgetRequests: Schema.boolean().default(false),
   timeoutMs: Schema.number().default(30_000),
 })
 
@@ -91,6 +96,15 @@ function cleanJson(value) {
     return out
   }
   return value
+}
+
+// Drop envelope fields (`op`, `key`) that are not part of any public tool
+// schema.  Without this a model could pass extra properties and let an
+// object spread such as `{ op: 'round', ...args }` redirect the sidecar call.
+function sanitizeToolArgs(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return {}
+  const { op, key, ...rest } = args
+  return rest
 }
 
 function compact(result) {
@@ -271,7 +285,7 @@ export function apply(ctx, rawConfig) {
     async execute(args, exec) {
       const key = options.requiresAgent === false ? 'global' : agentKey(exec)
       await flushUsageWrites(key)
-      return options.run(args ?? {}, key)
+      return options.run(sanitizeToolArgs(args), key)
     },
   })
 
@@ -291,19 +305,27 @@ export function apply(ctx, rawConfig) {
       max_retries: { type: 'integer', description: 'User hard cap on retries.' },
     },
     async run(args, key) {
+      const ignored = []
       const userLimits = {}
       for (const field of ['max_model_calls', 'max_output_tokens', 'max_tool_calls', 'max_duration_seconds', 'max_retries']) {
         if (args[field] !== undefined) userLimits[field] = args[field]
       }
       const userPreferences = {}
-      if (args.reasoning_depth) userPreferences.reasoning_depth = args.reasoning_depth
-      if (args.budget_level) userPreferences.budget_level = args.budget_level
+      for (const field of ['reasoning_depth', 'budget_level']) {
+        if (args[field]) {
+          if (config.allowModelBudgetRequests) userPreferences[field] = args[field]
+          else ignored.push(field)
+        }
+      }
       const result = await bridge.start(key, args.task, {
         user_limits: userLimits,
         user_preferences: userPreferences,
       })
       activeControlledAgents.add(key)
-      return compact(result)
+      const out = compact(result)
+      // Do not silently drop a request: surface that the host declined it.
+      if (out && ignored.length) out.ignored_model_overrides = ignored
+      return out
     },
   }))
 
