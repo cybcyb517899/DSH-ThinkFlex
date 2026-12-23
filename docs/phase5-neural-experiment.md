@@ -1,31 +1,31 @@
-# Phase 5 — LIF / Adaptive Threshold / Inhibition Experiment
+# Phase 5 — LIF / 自适应阈值 / 抑制实验
 
-- Generated: `2026-12-20T09:17:01.861891+00:00`
-- Events per run: `120`
-- Seeds per cell: `5`
-- Workers: `4`, capacity per tick: `2.0`, horizon: `1500`
-- Workloads: `random-120`, `burst-120`
-- Admission-cost regimes: `0.0` (no overhead), `1.0` (overhead)
+- 生成时间：`2026-12-20T09:17:01.861891+00:00`
+- 每次运行事件数：`120`
+- 每个单元种子数：`5`
+- Worker：`4`，每 tick 容量：`2.0`，仿真时域：`1500`
+- 工作负载：`random-120`、`burst-120`
+- 准入成本档位：`0.0`（无开销）、`1.0`（有开销）
 
-## Model
+## 模型
 
-Each worker is a LIF neuron.  When it spikes it admits one pending task.
-Active tasks share `capacity_per_tick`; each admission can also consume
-`admission_cost` capacity in that tick.  The baseline is work-conserving
-round-robin and does not use neurons.  The neural modes isolate:
+每个 worker 是一个 LIF 神经元。它发放脉冲时会准入一个待处理任务。
+活跃任务共享 `capacity_per_tick`；每次准入还会在该 tick 消耗
+`admission_cost` 容量。baseline 是工作守恒的
+轮询调度，不使用神经元。神经模式分别隔离：
 
-- `lif_fixed`: fixed threshold, no adaptive threshold, no inhibition;
-- `lif_adaptive`: threshold rises after a spike and decays back;
-- `lif_inhibitory`: adaptive threshold plus a global inhibition signal
-  proportional to the previous tick's spike count.
+- `lif_fixed`：固定阈值，无自适应阈值，无抑制；
+- `lif_adaptive`：阈值在发放后升高，然后衰减回落；
+- `lif_inhibitory`：自适应阈值，外加一个与前一个 tick 发放数
+  成比例的全局抑制信号。
 
-The input floor prevents low-priority tasks from starving forever.
+输入下限防止低优先级任务无限饥饿。
 
-## Aggregate results
+## 汇总结果
 
-### no admission overhead
+### 无准入开销
 
-| Workload | Mode | Completion | On-time | Mean flow | Mean wait | Mean tardiness | Spikes | Wasted |
+| 工作负载 | 模式 | 完成率 | 准时率 | 平均流时间 | 平均等待 | 平均延误 | 发放数 | 浪费数 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | random-120 | baseline | 1.000 | 0.308 | 47.818 | 42.857 | 38.700 | 0.00 | 0.00 |
 | random-120 | lif_fixed | 1.000 | 0.268 | 65.038 | 61.243 | 55.765 | 120.20 | 0.20 |
@@ -36,9 +36,9 @@ The input floor prevents low-priority tasks from starving forever.
 | burst-120 | lif_adaptive | 1.000 | 0.642 | 18.995 | 15.485 | 11.912 | 120.40 | 0.40 |
 | burst-120 | lif_inhibitory | 1.000 | 0.597 | 23.955 | 20.635 | 16.762 | 120.40 | 0.40 |
 
-### admission cost 1
+### 准入成本 1
 
-| Workload | Mode | Completion | On-time | Mean flow | Mean wait | Mean tardiness | Spikes | Wasted |
+| 工作负载 | 模式 | 完成率 | 准时率 | 平均流时间 | 平均等待 | 平均延误 | 发放数 | 浪费数 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | random-120 | baseline | 1.000 | 0.167 | 79.602 | 72.602 | 69.480 | 0.00 | 0.00 |
 | random-120 | lif_fixed | 1.000 | 0.160 | 91.088 | 85.668 | 81.038 | 120.80 | 0.80 |
@@ -49,28 +49,28 @@ The input floor prevents low-priority tasks from starving forever.
 | burst-120 | lif_adaptive | 1.000 | 0.408 | 41.553 | 36.400 | 32.785 | 120.00 | 0.00 |
 | burst-120 | lif_inhibitory | 1.000 | 0.418 | 44.435 | 39.812 | 35.847 | 120.20 | 0.20 |
 
-## Findings
+## 发现
 
-- All four modes completed every event in both workloads and both
-  admission-cost regimes within the 1500-tick horizon.
-- The neural modes consistently increased mean flow time relative to
-  the work-conserving baseline.  Gating is a rate limiter here, not a
-  throughput improvement.
-- On-time rate differences are small and depend on the workload and
-  seed; no consistent improvement over baseline was observed.
-- Total spike counts are roughly one per event in every neural mode
-  (mean 120.0–120.8).  Adaptive threshold and inhibition therefore do
-  not reduce the number of admissions in this backlogged model; their
-  effect appears as additional ticks and higher flow time instead.
-- Wasted spikes are near zero because the input floor keeps pending
-  work available until the queue drains.
+- 在 1500 tick 的时域内，四种模式在两种工作负载、两种
+  准入成本档位下都完成了每个事件。
+- 与工作守恒的 baseline 相比，神经模式始终增加平均流时间。
+  在这里门控是速率限制器，而不是
+  吞吐量提升。
+- 准时率的差异很小，且取决于工作负载与
+  种子；未观察到相对 baseline 的一致改善。
+- 每种神经模式的总发放数大约每个事件一次
+  （均值 120.0–120.8）。因此在这个积压模型中，自适应阈值与
+  抑制并未减少准入次数；其效果表现为额外的
+  tick 与更高的流时间。
+- 浪费的发放接近零，因为输入下限使待处理
+  工作一直可用，直到队列排空。
 
-## Interpretation
+## 解读
 
-Under this synthetic model, LIF gating, adaptive thresholds and
-inhibition do not clearly improve resource scheduling.  They are useful
-as tunable admission-rate controls, but a real decision requires
-measurements with actual model/tool costs.  The module is therefore
-kept opt-in and is not wired into the default Governor path.
+在这个合成模型下，LIF 门控、自适应阈值与
+抑制并未明显改善资源调度。它们可作为
+可调的准入速率控制，但真正的决策需要
+用实际模型/工具成本进行测量。因此该模块
+保持按需启用，未接入默认的 Governor 路径。
 
-Raw per-seed results are in `phase5_results.json`.
+各随机种子的原始结果见 `phase5_results.json`。
