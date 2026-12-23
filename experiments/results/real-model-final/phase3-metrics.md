@@ -1,32 +1,32 @@
-# Phase 3 metrics
+# 阶段 3 指标
 
-- Source: `2026-12-20T11:59:43+0800`
-- DSH: `C:\Users\c'y'b\node_modules\@deepseek-ai\dsh\lib\bin.js`
+- 来源：`2026-12-20T11:59:43+0800`
+- DSH：`C:\Users\c'y'b\node_modules\@deepseek-ai\dsh\lib\bin.js`
 
-## Baseline vs Governor
+## 基线 vs Governor
 
-| Metric | Baseline | Governor |
+| 指标 | 基线 | Governor |
 |---|---:|---:|
-| Answer Quality | 1.0000 | 1.0000 |
-| Task Completion Rate | 1.0000 | 0.8750 |
-| Correct Outcome Rate | 1.0000 | 1.0000 |
-| Token Consumption (total) | 1877031 | 274880 |
-| Token Consumption (mean) | 234628.8750 | 34360.0000 |
-| Model Call Count (total) | 28 | 27 |
-| Model Call Count (mean) | 3.5000 | 3.3750 |
-| Tool Call Count (total) | 97 | 21 |
-| Tool Call Count (mean) | 12.1250 | 2.6250 |
-| Average Latency (s) | 27.5015 | 14.1872 |
-| Repetition Rate | 0.0000 | 0.0000 |
-| Premature Stop Rate | 0.0000 | 0.1250 |
-| Verification Success Rate | 0.0000 | 0.0000 |
-| Budget Compliance Rate | 1.0000 | 1.0000 |
+| 答案质量 | 1.0000 | 1.0000 |
+| 任务完成率 | 1.0000 | 0.8750 |
+| 正确结果率 | 1.0000 | 1.0000 |
+| Token 消耗（总计） | 1877031 | 274880 |
+| Token 消耗（均值） | 234628.8750 | 34360.0000 |
+| 模型调用数（总计） | 28 | 27 |
+| 模型调用数（均值） | 3.5000 | 3.3750 |
+| 工具调用数（总计） | 97 | 21 |
+| 工具调用数（均值） | 12.1250 | 2.6250 |
+| 平均延迟（秒） | 27.5015 | 14.1872 |
+| 重复率 | 0.0000 | 0.0000 |
+| 提前停止率 | 0.0000 | 0.1250 |
+| 验证成功率 | 0.0000 | 0.0000 |
+| 预算合规率 | 1.0000 | 1.0000 |
 
-`repetition_rate` is a tool-call repetition proxy: duplicate `(tool name, arguments)` pairs divided by total tool calls. `premature_stop_rate` treats a run without a final answer as premature; the budget-enforced F-governor run is one such case. `verification_success_rate` is computed only over runs where the Governor snapshot reported a verification attempt.
+`repetition_rate` 是工具调用重复的代理指标：重复的 `(工具名, 参数)` 对除以工具调用总数。`premature_stop_rate` 把没有最终答案的运行视为提前停止；受预算约束的 F-governor 运行就是这样一个例子。`verification_success_rate` 只在 Governor 快照报告了验证尝试的运行上计算。
 
-## Per-run metrics
+## 逐次运行指标
 
-| Scenario | Profile | Completed | Quality | Model calls | Total tokens | Tools | Latency (s) | Repetition | Verify attempted | Verify succeeded | Stop reason |
+| 场景 | 配置 | 完成 | 质量 | 模型调用 | 总 token | 工具 | 延迟（秒） | 重复 | 尝试验证 | 验证成功 | 停止原因 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|
 | A | baseline | 1 | 1.00 | 1 | 6366 | 0 | 6.72 | 0/0 | 0 | 0 | COMPLETED |
 | A | governor | 1 | 1.00 | 2 | 17020 | 1 | 8.01 | 0/1 | 0 | 0 | COMPLETED |
@@ -45,4 +45,4 @@
 | H | baseline | 1 | 1.00 | 3 | 31624 | 4 | 12.35 | 0/4 | 0 | 0 | COMPLETED |
 | H | governor | 1 | 1.00 | 3 | 28947 | 2 | 8.89 | 0/2 | 0 | 0 | COMPLETED |
 
-Per-run `Repetition` is `duplicate_tool_calls / total_tool_calls`; it is not a semantic judgement of reasoning. A run with zero tool calls has `0/0`.
+逐次运行的 `Repetition` 是 `duplicate_tool_calls / total_tool_calls`；它不是对推理的语义判断。零工具调用的运行记为 `0/0`。

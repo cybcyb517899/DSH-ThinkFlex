@@ -1,10 +1,10 @@
-# Real-model Baseline vs Governor
+# 真实模型：基线 vs Governor
 
-Model: `deepseek-chat`; tasks: 20; repeats: 3.
+模型：`deepseek-chat`；任务数：20；重复：3 次。
 
-Both conditions use the same model, task, tool schema and maximum turns. The Governor condition additionally requires verified lookup evidence and enforces the budget.
+两种条件使用相同模型、任务、工具 schema 与最大轮数。Governor 条件额外要求已验证的 lookup 证据并强制预算。
 
-| Condition | Complexity | Runs | Correct | Completed | False stop | Tokens (median) | Latency s (median) | Tool calls (median) |
+| 条件 | 复杂度 | 运行数 | 正确 | 完成 | 错误停止 | Token（中位数） | 延迟 s（中位数） | 工具调用（中位数） |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | baseline | simple | 30 | 1.000 | 1.000 | 0.000 | 758 | 0.902 | 1.00 |
 | baseline | complex | 30 | 1.000 | 1.000 | 0.000 | 897 | 1.515 | 2.00 |
@@ -13,10 +13,10 @@ Both conditions use the same model, task, tool schema and maximum turns. The Gov
 | governor | complex | 30 | 1.000 | 1.000 | 0.000 | 985 | 1.516 | 2.00 |
 | governor | all | 60 | 1.000 | 1.000 | 0.000 | 918 | 1.213 | 1.50 |
 
-Variance is population variance across repeated runs. Per-task medians and variances are in the JSON.
+方差是重复运行上的总体方差。逐任务中位数与方差在 JSON 中。
 
-## Caveats
+## 说明
 
-- This benchmark exercises the Python Governor policy loop with real DeepSeek API calls. It is not a full DSH Web-hosted run.
-- `false_stop` is 1 only when a run ended without a correct final answer (for example, budget exhaustion) and 0 otherwise.
-- The Baseline system prompt does not require lookup evidence; the Governor system prompt and harness do.
+- 该基准在真实 DeepSeek API 调用上执行 Python Governor 策略循环。它不是完整的 DSH Web 托管运行。
+- 仅当运行结束时没有正确最终答案（例如预算耗尽）时 `false_stop` 为 1，否则为 0。
+- 基线系统提示不要求 lookup 证据；Governor 系统提示与运行脚本要求。
