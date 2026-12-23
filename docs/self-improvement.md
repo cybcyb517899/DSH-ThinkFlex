@@ -81,8 +81,8 @@ are denied.  A missing, malformed, or disabled grant file fails closed.
   `dsh_plugin/lib/index.js` against the two audit findings above
   (`allowModelBudgetRequests` gate for `budget_level`/`reasoning_depth`;
   `sanitizeToolArgs` strips `op`/`key`), made the JS integration test use a
-  per-run agent id, and added JS assertions for both fixes.  Python 248
-  tests OK; JS integration tests passed.
+  per-run agent id, and added JS assertions for both fixes.  Python tests
+  OK (249); JS integration tests passed.
 - 2026-12-23: **Grant added.**  `dsh_neuron/self_improvement.py` implements the
   fail-closed grant; `config/self_improvement.json` records the user
   authorization; sidecar op `self_improvement` and tool `neuron_self_improve`

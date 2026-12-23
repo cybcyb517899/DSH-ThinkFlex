@@ -202,6 +202,32 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertTrue(result["validation"]["valid"])
         self.assertIn("effective capture radius", item.revision_suggestion)
 
+    def test_ap001_dlam_refinement_changes_sign_with_grid(self):
+        """Phase 6t: refining dlam moves N=48 toward analytic but N=32 away."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-DLAM",
+            "Halving the ray-tracing step uniformly moves the volume deficit toward the analytic 6.47% at every grid size.",
+        )
+        result = ledger.add_counterexample(
+            "T2-DLAM",
+            description=(
+                "N=32: dlam 0.005 -> 0.002 moves the deficit from 6.1798% to 5.7584% (away "
+                "from analytic); N=48: dlam 0.005 -> 0.002 moves it from 6.9162% to 6.7708% "
+                "(toward analytic). The direction of the dlam effect changes with N."
+            ),
+            source="results/five_d_raytrace_48_dlam0002.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "step-size error and grid-sampling error interact, so no single-direction "
+                "dlam convergence can be assumed"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
