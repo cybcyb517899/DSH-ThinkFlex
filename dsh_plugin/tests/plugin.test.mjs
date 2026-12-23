@@ -54,7 +54,7 @@ const ctx = {
 }
 
 apply(ctx, config)
-assert.equal(tools.size, 20, 'registers exactly twenty neuron tools')
+assert.equal(tools.size, 21, 'registers exactly twenty-one neuron tools')
 for (const name of [
   'neuron_start', 'neuron_status', 'neuron_round', 'neuron_evidence',
   'neuron_verify', 'neuron_hypothesis', 'neuron_credibility', 'neuron_case_rank',
@@ -62,6 +62,7 @@ for (const name of [
   'neuron_autonomy_discover', 'neuron_autonomy_plan', 'neuron_autonomy_approve',
   'neuron_autonomy_execute', 'neuron_autonomy_evaluate',
   'neuron_autonomy_status', 'neuron_autonomy_experiments',
+  'neuron_self_improve',
 ]) {
   assert.ok(tools.has(name), `registers ${name}`)
 }

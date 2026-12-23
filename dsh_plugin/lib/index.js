@@ -723,6 +723,19 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
+  ctx.tools.register(tool({
+    name: 'neuron_self_improve',
+    description: 'Report the user-authorized self-improvement grant for this plugin and, when paths '
+      + 'are given, whether editing those repository paths is permitted. The grant lives in '
+      + 'config/self_improvement.json; it fails closed and excludes its own file from the scope.',
+    parameters: {
+      paths: arrayOfString,
+    },
+    async run(args) {
+      return cleanJson(await bridge.request({ op: 'self_improvement', paths: args.paths ?? [] }))
+    },
+  }))
+
   // --- Automatic observation and outer-layer enforcement -------------------
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()

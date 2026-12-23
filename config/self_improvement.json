@@ -1,0 +1,24 @@
+{
+  "enabled": true,
+  "authorized_by": "user",
+  "authorized_at": "2026-12-23",
+  "scope_note": "This file is the user authorization for DSH-ThinkFlex to improve its own repository. It is excluded from the editable scope: only the user may change this grant.",
+  "allowed_paths": [
+    "dsh_neuron/",
+    "dsh_plugin/",
+    "tests/",
+    "docs/",
+    "config/",
+    "README.md"
+  ],
+  "denied_paths": [
+    "config/self_improvement.json",
+    "dsh_plugin/node_modules/",
+    "dsh_plugin/python/"
+  ],
+  "require_tests": true,
+  "test_commands": [
+    "python3 -m unittest discover -s tests -p 'test_*.py'"
+  ],
+  "notes": "User granted, 2026-12-23: the plugin may propose and implement improvements to itself within this repository. Guardrails: stay inside this repo; never edit the grant file itself; edits to dsh_neuron/ must be synced to dsh_plugin/python with `node dsh_plugin/scripts/sync-python.mjs`; run the Python test suite; record each change in docs/self-improvement.md."
+}

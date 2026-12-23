@@ -25,6 +25,7 @@ from .hypotheses import HypothesisLedger
 from .memory import SQLiteMemoryEngine
 from .memory.privacy import redact_secrets
 from .memory.task_store import TaskSessionStore
+from .self_improvement import check_paths, find_repo_root, load_grant
 
 SIDECAR_PROTOCOL_VERSION = 1
 
@@ -425,6 +426,21 @@ class Sidecar:
                 result = self.autonomy.status()
             elif op == "autonomy_experiments":
                 result = {"experiments": self.autonomy.registry.specs()}
+            elif op == "self_improvement":
+                raw_paths = request.get("paths") or []
+                if isinstance(raw_paths, str):
+                    raw_paths = [raw_paths]
+                if not isinstance(raw_paths, list):
+                    raise ValueError("paths must be a string or a list of strings")
+                root = find_repo_root()
+                grant = load_grant(root)
+                result = {
+                    "grant": grant.to_dict(),
+                    "config": (
+                        str(root / "config" / "self_improvement.json") if root else None
+                    ),
+                    "check": check_paths(grant, raw_paths, root),
+                }
             elif op == "hypothesis_add":
                 hypothesis_id = str(request.get("hypothesis_id") or "").strip()
                 statement = str(request.get("statement") or "").strip()
