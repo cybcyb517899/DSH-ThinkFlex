@@ -228,6 +228,32 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertEqual(item.status, "refuted")
         self.assertTrue(result["validation"]["valid"])
 
+    def test_ap001_n64_dlam_refinement_does_not_give_grid_convergence(self):
+        """Phase 6u: at fixed dlam=0.002, N=48 -> N=64 moves the deficit away from analytic."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-DLAM64",
+            "At fixed dlam=0.002, increasing N from 48 to 64 moves the deficit toward the analytic 6.47%.",
+        )
+        result = ledger.add_counterexample(
+            "T2-DLAM64",
+            description=(
+                "N=48 dlam=0.002 gives 6.7708%; N=64 dlam=0.002 gives 7.0590% (ST 34580, MP 32139), "
+                "i.e. the deficit moves away from the analytic 6.4691%. Earlier, at dlam=0.005, "
+                "N=48 6.9162% -> N=64 7.1151% also moved away."
+            ),
+            source="results/five_d_raytrace_64_dlam0002.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the dlam refinement lowers the deficit at fixed N (N=32/48/64) by more than the "
+                "grid-sampling error, which dominates the N dependence"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
