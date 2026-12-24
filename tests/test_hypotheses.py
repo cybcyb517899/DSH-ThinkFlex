@@ -202,6 +202,34 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertTrue(result["validation"]["valid"])
         self.assertIn("effective capture radius", item.revision_suggestion)
 
+    def test_ap001_boundary_shell_still_localizes_undercount_at_dlam0002(self):
+        """Phase 6v: at dlam=0.002 the undercount is still boundary-localized at N=32/48/64."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-BND2",
+            "At dlam=0.002 the ST undercount is no longer localized at the analytic boundary.",
+        )
+        result = ledger.add_counterexample(
+            "T2-BND2",
+            description=(
+                "At dlam=0.002: N=32 ST shell 144 missed / 0 extra, MP 110 / 0; "
+                "N=48 ST 408 / 0, MP 398 / 14; N=64 ST 628 / 0, MP 937 / 36. "
+                "ST missed equals the full-cube ST undercount exactly (144/408/628), and "
+                "MP missed-extra equals the full-cube MP undercount (110/384/901)."
+            ),
+            source="results/raytrace_boundary_diagnostic_n64_dlam0002.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the undercount is the discrete volume of the thin boundary shell at the "
+                "effective capture radius ~1.98-1.99; dlam=0.002 only reduces the number of "
+                "missed shell points, not their location"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+
     def test_ap001_dlam_refinement_changes_sign_with_grid(self):
         """Phase 6t: refining dlam moves N=48 toward analytic but N=32 away."""
         ledger = HypothesisLedger()
