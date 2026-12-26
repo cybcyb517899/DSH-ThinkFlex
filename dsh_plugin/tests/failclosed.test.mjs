@@ -79,4 +79,26 @@ const denied = await preExecute(
 assert.equal(denied.kind, 'deny', 'a dead sidecar denies normal tools in fail-closed mode')
 assert.match(denied.reason, /unhealthy|sidecar|governance/i)
 
+// A dead sidecar in fail-closed mode also cancels the governed step itself
+// (audit item 3: exception paths must not silently fall back to fail open).
+const stepCancels = cancels.length
+const lateAgent = {
+  id: `failclosed-late-${Date.now()}`,
+  cancel(cause) { cancels.push(cause) },
+  steer() {},
+}
+await preStep({
+  agent: lateAgent,
+  messages: [{
+    role: 'user',
+    source: { kind: 'user' },
+    content: [{ type: 'text', text: '再启动一个受控步骤。' }],
+  }],
+  turn: 2,
+  step: 1,
+  signal: new AbortController().signal,
+}, async () => ({ kind: 'enter', messages: [] }))
+assert.equal(cancels.length, stepCancels + 1, 'a dead sidecar cancels a governed step in fail-closed mode')
+assert.match(String(cancels.at(-1).reason), /failOpen=false/)
+
 console.log('fail-closed integration test passed')

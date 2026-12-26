@@ -515,6 +515,28 @@ await tools.get('neuron_round').execute({
 const hardenedStatus = await tools.get('neuron_status').execute({}, { agent: escalatedAgent })
 assert.equal(hardenedStatus.rounds_count, 1, 'op/key injection cannot redirect the sidecar call')
 
+// 11. Audit item 4: model-supplied limits are clamped to plugin hard caps.
+const capAgent = { id: `agent-hardcap-${Date.now()}`, cancel() {}, steer() {} }
+const previousHardCap = config.hardMaxModelCalls
+config.hardMaxModelCalls = 2
+const capped = await tools.get('neuron_start').execute({
+  task: '核实 AcmeDB 的最新版本号并给出官方发布页链接。',
+  max_model_calls: 999,
+}, { agent: capAgent })
+config.hardMaxModelCalls = previousHardCap
+assert.equal(capped.budget.max_model_calls, 2, 'plugin hard cap clamps model-supplied max_model_calls')
+assert.ok(capped.clamped_model_limits.includes('max_model_calls'), 'clamped limit is reported')
+
+// 12. Audit item 4: governed-session cap refuses new sessions.
+const previousSessionCap = config.maxControlledSessions
+config.maxControlledSessions = 1
+const sessionCapAgent = { id: `agent-sessioncap-${Date.now()}`, cancel() {}, steer() {} }
+await assert.rejects(
+  () => tools.get('neuron_start').execute({ task: '再开一个会话。' }, { agent: sessionCapAgent }),
+  /governed-session cap/,
+)
+config.maxControlledSessions = previousSessionCap
+
 const health = await tools.get('neuron_health').execute({}, exec)
 assert.equal(health.healthy, true, 'health monitor reports a live sidecar')
 assert.equal(health.failOpen, true, 'failOpen default is reported')

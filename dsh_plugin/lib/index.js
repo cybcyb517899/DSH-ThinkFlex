@@ -45,6 +45,17 @@ export const Config = Schema.object({
   // tighten the auto budget in the Python core, so they remain passable.
   allowModelBudgetRequests: Schema.boolean().default(false),
   timeoutMs: Schema.number().default(30_000),
+  // Hard caps enforced at the plugin boundary (audit item 4).  Model-supplied
+  // max_* values can only tighten these; they can never exceed them.
+  hardMaxModelCalls: Schema.number().default(200),
+  hardMaxOutputTokens: Schema.number().default(2_000_000),
+  hardMaxToolCalls: Schema.number().default(2_000),
+  hardMaxDurationSeconds: Schema.number().default(86_400),
+  hardMaxRetries: Schema.number().default(20),
+  // Maximum number of governed agent sessions tracked at once.  Beyond this the
+  // plugin refuses to start a new governed session instead of growing its
+  // in-memory maps without bound.
+  maxControlledSessions: Schema.number().default(128),
 })
 
 const JSON_OUTPUT = {
@@ -105,6 +116,23 @@ function sanitizeToolArgs(args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return {}
   const { op, key, ...rest } = args
   return rest
+}
+
+// Map a tool-visible max_* field to the host-configured hard cap.
+const HARD_LIMIT_FIELDS = {
+  max_model_calls: 'hardMaxModelCalls',
+  max_output_tokens: 'hardMaxOutputTokens',
+  max_tool_calls: 'hardMaxToolCalls',
+  max_duration_seconds: 'hardMaxDurationSeconds',
+  max_retries: 'hardMaxRetries',
+}
+
+// Clamp one model-supplied user limit to the plugin-boundary hard cap.
+// Non-finite values are dropped so they cannot become null/NaN on the wire.
+function clampHardLimit(value, cap) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  if (typeof cap !== 'number' || !Number.isFinite(cap) || cap < 0) return value
+  return Math.min(value, cap)
 }
 
 function compact(result) {
@@ -227,7 +255,12 @@ export function apply(ctx, rawConfig) {
     pendingUsageWrites.set(key, writes)
     const tracked = promise
       .catch((error) => {
-        ctx.logger?.warn?.(`dsh-thinkflex: token usage record failed: ${error instanceof Error ? error.message : String(error)}`)
+        const message = error instanceof Error ? error.message : String(error)
+        // A failed usage write means the budget may under-count; surface the
+        // bridge as unhealthy so the next governed request re-checks health.
+        bridgeHealthy = false
+        lastBridgeError = message
+        ctx.logger?.warn?.(`dsh-thinkflex: token usage record failed: ${message}`)
       })
       .finally(() => {
         writes.delete(tracked)
@@ -253,7 +286,27 @@ export function apply(ctx, rawConfig) {
     return userPreferences
   }
 
+  const maxControlledSessions = () => {
+    const value = Number(config.maxControlledSessions)
+    return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 128
+  }
+
+  // Audit item 4: the plugin keeps one entry per governed agent in several
+  // maps.  Refuse to admit a new governed session past the configured cap
+  // instead of growing those maps without bound.
+  const assertSessionCapacity = (key) => {
+    if (activeControlledAgents.has(key)) return
+    const cap = maxControlledSessions()
+    if (activeControlledAgents.size >= cap) {
+      throw new Error(
+        `dsh-thinkflex: governed-session cap reached (${activeControlledAgents.size}/${cap}); `
+        + 'refusing to start a new governed session.',
+      )
+    }
+  }
+
   const startSession = async (key, task) => {
+    assertSessionCapacity(key)
     const result = await bridge.start(key, task, {
       user_preferences: startDefaults(),
     })
@@ -306,9 +359,15 @@ export function apply(ctx, rawConfig) {
     },
     async run(args, key) {
       const ignored = []
+      const clamped = []
       const userLimits = {}
       for (const field of ['max_model_calls', 'max_output_tokens', 'max_tool_calls', 'max_duration_seconds', 'max_retries']) {
-        if (args[field] !== undefined) userLimits[field] = args[field]
+        if (args[field] === undefined) continue
+        const raw = Number(args[field])
+        const value = clampHardLimit(raw, config[HARD_LIMIT_FIELDS[field]])
+        if (value === undefined) continue
+        userLimits[field] = value
+        if (value !== raw) clamped.push(field)
       }
       const userPreferences = {}
       for (const field of ['reasoning_depth', 'budget_level']) {
@@ -317,6 +376,7 @@ export function apply(ctx, rawConfig) {
           else ignored.push(field)
         }
       }
+      assertSessionCapacity(key)
       const result = await bridge.start(key, args.task, {
         user_limits: userLimits,
         user_preferences: userPreferences,
@@ -325,6 +385,7 @@ export function apply(ctx, rawConfig) {
       const out = compact(result)
       // Do not silently drop a request: surface that the host declined it.
       if (out && ignored.length) out.ignored_model_overrides = ignored
+      if (out && clamped.length) out.clamped_model_limits = clamped
       return out
     },
   }))
@@ -799,7 +860,16 @@ export function apply(ctx, rawConfig) {
         }
       }
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-thinkflex: failed to start/resume session: ${error instanceof Error ? error.message : String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      bridgeHealthy = false
+      lastBridgeError = message
+      if (!config.failOpen && typeof payload.agent?.cancel === 'function') {
+        payload.agent.cancel({
+          kind: 'hook',
+          reason: `dsh-thinkflex: governance sidecar unavailable and failOpen=false; refusing to run an ungoverned step (${message}).`,
+        })
+      }
+      ctx.logger?.warn?.(`dsh-thinkflex: failed to start/resume session: ${message}`)
     }
     return decision
   })
@@ -899,7 +969,16 @@ export function apply(ctx, rawConfig) {
             }
           }
         } catch (error) {
-          ctx.logger?.warn?.(`dsh-thinkflex: confirmation hook failed: ${error instanceof Error ? error.message : String(error)}`)
+          const message = error instanceof Error ? error.message : String(error)
+          bridgeHealthy = false
+          lastBridgeError = message
+          if (!config.failOpen) {
+            return {
+              kind: 'deny',
+              reason: `dsh-thinkflex: cannot verify the confirmation requirement (sidecar error: ${message}) and failOpen=false; refusing to finalize.`,
+            }
+          }
+          ctx.logger?.warn?.(`dsh-thinkflex: confirmation hook failed: ${message}`)
         }
       }
     }
@@ -947,7 +1026,16 @@ export function apply(ctx, rawConfig) {
       await bridge.request({ op: 'record', key, kind: 'tool_call', count: 1 })
       return decision
     } catch (error) {
-      ctx.logger?.warn?.(`dsh-thinkflex: tool budget hook failed: ${error instanceof Error ? error.message : String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      bridgeHealthy = false
+      lastBridgeError = message
+      if (!config.failOpen) {
+        return {
+          kind: 'deny',
+          reason: `dsh-thinkflex: tool-budget check failed (${message}) and failOpen=false; refusing tool execution.`,
+        }
+      }
+      ctx.logger?.warn?.(`dsh-thinkflex: tool budget hook failed: ${message}`)
       return decision
     }
   })

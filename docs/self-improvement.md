@@ -59,15 +59,28 @@
    现在工具包装层在执行前统一去掉每个工具参数里的 `op` 和 `key`，调用层显式保留
    请求的 `op`/`key`。JS 集成测试已覆盖：带 `op: 'shutdown'` 和外部 `key` 的 round
    调用仍只记在调用方自己的会话上。
-3. **未完成：** 插件异常路径是 fail open；sidecar 故障可能悄悄解除预算约束。需要
-   增加显式的 fail closed 模式。
-4. **未完成：** 插件边界上的资源上限（预算、重试、会话数）没有硬顶。
+3. **已完成（2026-12-26）：** 插件异常路径是 fail open；sidecar 故障可能悄悄解除预算约束。
+   现在 `failOpen=false` 时，除 `agent/request` 与 `agent/turn-stopping` 外，
+   `agent/pre-step` 的异常路径也会取消该步骤，`tools/pre-execute` 的确认闸门与工具预算
+   检查在 sidecar 出错时返回 `deny`，用量写入失败会把桥标记为不健康。JS 集成测试覆盖：
+   sidecar 关闭后，新步骤被取消（reason 含 `failOpen=false`），普通工具被拒绝。
+4. **已完成（2026-12-26）：** 插件边界上的资源上限（预算、重试、会话数）现在有硬顶：
+   `hardMaxModelCalls`（默认 200）、`hardMaxOutputTokens`（2000000）、`hardMaxToolCalls`（2000）、
+   `hardMaxDurationSeconds`（86400）、`hardMaxRetries`（20）在 `neuron_start` 处钳制模型传入的
+   `max_*`，被钳制字段以 `clamped_model_limits` 回报；`maxControlledSessions`（默认 128）
+   在超过时拒绝启动新的受治理会话。JS 集成测试覆盖两项。
 5. **未完成（落地 1–2 时发现）：** JS 集成测试曾用固定 agent id（`agent-test-1`），
    同一台机器第二次运行会恢复 `~/.dsh-neuron/tasks.sqlite3` 里上次会话，导致任务
    分类不同。现在每次运行使用唯一 id。
 
 ## 变更记录
 
+- 2026-12-26：**审计待办 3、4 完成。** `dsh_plugin/lib/index.js`：`agent/pre-step` 异常在
+  `failOpen=false` 时取消步骤；`tools/pre-execute` 的确认闸门与工具预算检查在 sidecar 出错时
+  返回 `deny`；用量写入失败标记桥不健康。新增硬上限配置（`hardMaxModelCalls` 等五项 +
+  `maxControlledSessions`），`neuron_start` 钳制 `max_*` 并以 `clamped_model_limits` 回报，
+  超过会话上限拒绝新会话。`plugin.test.mjs` 加硬顶与会话上限断言；`failclosed.test.mjs` 加
+  异常路径取消断言。Python 测试 253 个通过；两个 JS 集成测试通过。
 - 2026-12-23：**授权下的第一次自改进。** 按上面两条审计结论加固
   `dsh_plugin/lib/index.js`（`budget_level`/`reasoning_depth` 受
   `allowModelBudgetRequests` 控制；`sanitizeToolArgs` 去掉 `op`/`key`），JS 集成测试

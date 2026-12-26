@@ -70,11 +70,20 @@ dsh --profile neuron-test --dump-config
     enforceModelBudget: true
     enforceToolBudget: true
     autoSteerVerification: false
+    failOpen: true          # false = fail-closed when the sidecar is unavailable
+    allowModelBudgetRequests: false
     pythonPath: python
     corePath: ''            # empty -> ./python/dsh_neuron beside the plugin
     defaultReasoningDepth: ''
     defaultBudgetLevel: ''
     timeoutMs: 30000
+    # Hard caps at the plugin boundary (model-supplied max_* can only tighten):
+    hardMaxModelCalls: 200
+    hardMaxOutputTokens: 2000000
+    hardMaxToolCalls: 2000
+    hardMaxDurationSeconds: 86400
+    hardMaxRetries: 20
+    maxControlledSessions: 128
 ```
 
 ## 已核实的 API 接口
