@@ -282,6 +282,35 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertEqual(item.status, "refuted")
         self.assertTrue(result["validation"]["valid"])
 
+    def test_ap001_two_integrators_agree_at_dlam0001(self):
+        """Phase 6x: at dlam=0.001 the Hamiltonian and Christoffel tracers agree bit for bit."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-ALT",
+            "The 1-7% missed-count gap between the two integrators is a structural difference between the Hamiltonian and Christoffel formulations.",
+        )
+        result = ledger.add_counterexample(
+            "T2-ALT",
+            description=(
+                "At dlam=0.001 both integrators give identical shell counts: "
+                "N=48 ST 4640/408/0 and MP 3410/400/14; N=64 ST 10840/624/0 and MP 7990/906/36. "
+                "Halving dlam from 0.002 moved the Christoffel tracer onto the Hamiltonian values "
+                "(ST missed 412->408, 660->624; MP 426->400, 985->906), so the gap is the "
+                "Christoffel tracer's step-size error, not a formulation difference."
+            ),
+            source="results/raytrace_alt_shell_n64_dlam0001.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the second-order geodesic equations with numerically differenced Christoffel "
+                "symbols carry larger truncation error at dlam=0.002; both formulations converge "
+                "to the same shell counts once dlam=0.001"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
