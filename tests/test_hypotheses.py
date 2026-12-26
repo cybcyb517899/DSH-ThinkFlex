@@ -311,6 +311,32 @@ class HypothesisLedgerTests(unittest.TestCase):
         self.assertEqual(item.status, "refuted")
         self.assertTrue(result["validation"]["valid"])
 
+    def test_ap001_n32_shell_counts_are_step_independent(self):
+        """Phase 6y: N=32 shell counts at dlam=0.001 equal the dlam=0.002 counts."""
+        ledger = HypothesisLedger()
+        item = ledger.add(
+            "T2-N32",
+            "The N=32 shell undercount is a step-size artifact and should shrink when dlam is halved.",
+        )
+        result = ledger.add_counterexample(
+            "T2-N32",
+            description=(
+                "At N=32, dlam=0.001 gives ST 1256 captured / 144 missed / 0 extra and MP 998 / 110 / 0, "
+                "with both integrators identical; the dlam=0.002 shell counts were ST 144 and MP 110. "
+                "So halving dlam leaves the N=32 undercount unchanged."
+            ),
+            source="results/raytrace_alt_shell_n32_dlam0001.json",
+            independent=True,
+            direct=True,
+            reproducible=True,
+            alternative=(
+                "the residual N=32 undercount is not a time-integration error but a property of the "
+                "grid/boundary classification; step-size sensitivity only appears at N=48/64"
+            ),
+        )
+        self.assertEqual(item.status, "refuted")
+        self.assertTrue(result["validation"]["valid"])
+
     def test_unreproduced_counterexample_does_not_refute(self):
         ledger = HypothesisLedger()
         item = ledger.add("H1", "candidate explanation")
