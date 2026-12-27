@@ -1,18 +1,27 @@
 """SQLite-backed cross-task memory for DSH-ThinkFlex.
 
-The store keeps episodic, semantic and reasoning records in one small SQLite
-database.  Search is deliberately simple and deterministic (token matching over
-summary, tags and payload); it is not an embedding or vector index.
+The store keeps episodic, semantic, reasoning, method and preference records
+in one small SQLite database.  Search is lexical but Chinese-aware (see
+``tokenize.py``): CJK bigrams plus a curated concept lexicon, weighted field
+scoring and an IDF factor, with a recall threshold.  It is still deterministic
+and dependency-free -- not an embedding index -- but it no longer requires
+exact keyword matches or whitespace-separated words.
 """
 from __future__ import annotations
 
 import json
-import re
+import math
 import sqlite3
 from pathlib import Path
-from typing import Iterable, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 
 from .interface import MemoryRecord
+from .tokenize import (
+    DEFAULT_RECALL_THRESHOLD,
+    Term,
+    concepts_in,
+    terms,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memories (
@@ -22,13 +31,26 @@ CREATE TABLE IF NOT EXISTS memories (
     summary TEXT NOT NULL,
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    tags TEXT NOT NULL
+    tags TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_memories_kind_created
     ON memories(kind, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_memories_created
     ON memories(created_at DESC);
 """
+
+_META_FIELDS = (
+    "problem",
+    "root_cause",
+    "fix",
+    "evidence",
+    "outcome",
+    "entities",
+    "last_used_at",
+    "use_count",
+    "stale",
+)
 
 
 def _json_dump(value: object) -> str:
@@ -60,24 +82,50 @@ class SQLiteMemoryEngine:
         if self.path != ":memory:":
             self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_SCHEMA)
+        self._ensure_meta_column()
         self._conn.commit()
+        self._field_cache: dict[str, tuple[Any, ...]] = {}
+
+    def _ensure_meta_column(self) -> None:
+        """Migrate databases created before Memory v2 (no ``meta`` column)."""
+        columns = {
+            str(row["name"]) for row in self._conn.execute("PRAGMA table_info(memories)")
+        }
+        if "meta" not in columns:
+            self._conn.execute(
+                "ALTER TABLE memories ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'"
+            )
 
     # ------------------------------------------------------------------ protocol
     def store(self, record: MemoryRecord) -> None:
         payload = _json_dump(record.payload)
         tags = _json_dump(list(record.tags))
+        meta = _json_dump(
+            {
+                "problem": record.problem,
+                "root_cause": record.root_cause,
+                "fix": record.fix,
+                "evidence": list(record.evidence),
+                "outcome": record.outcome,
+                "entities": list(record.entities),
+                "last_used_at": record.last_used_at,
+                "use_count": int(record.use_count),
+                "stale": bool(record.stale),
+            }
+        )
         self._conn.execute(
             """
             INSERT INTO memories
-                (record_id, task_id, kind, summary, payload, created_at, tags)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (record_id, task_id, kind, summary, payload, created_at, tags, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(record_id) DO UPDATE SET
                 task_id=excluded.task_id,
                 kind=excluded.kind,
                 summary=excluded.summary,
                 payload=excluded.payload,
                 created_at=excluded.created_at,
-                tags=excluded.tags
+                tags=excluded.tags,
+                meta=excluded.meta
             """,
             (
                 record.record_id,
@@ -87,9 +135,11 @@ class SQLiteMemoryEngine:
                 payload,
                 record.created_at,
                 tags,
+                meta,
             ),
         )
         self._conn.commit()
+        self._field_cache.pop(record.record_id, None)
 
     def search(
         self,
@@ -99,13 +149,47 @@ class SQLiteMemoryEngine:
         kind: Optional[str] = None,
         tags: Optional[Iterable[str]] = None,
     ) -> list[MemoryRecord]:
-        limit = max(1, int(limit))
-        text = (query or "").strip().lower()
-        if not text:
-            return self.recent(limit, kind=kind)
+        scored = self.search_scored(
+            query,
+            limit=limit,
+            kind=kind,
+            tags=tags,
+            min_score=DEFAULT_RECALL_THRESHOLD,
+        )
+        return [record for record, _score in scored]
 
-        tokens = [token for token in re.split(r"\s+", text) if token]
-        wanted_tags = {str(tag).strip().lower() for tag in (tags or []) if str(tag).strip()}
+    def search_scored(
+        self,
+        query: str,
+        limit: int = 5,
+        *,
+        kind: Optional[str] = None,
+        tags: Optional[Iterable[str]] = None,
+        min_score: float = DEFAULT_RECALL_THRESHOLD,
+        include_stale: bool = False,
+    ) -> list[tuple[MemoryRecord, float]]:
+        """Search and return ``(record, score)`` pairs.
+
+        The score is the IDF-weighted fraction of query terms matched, in
+        ``[0, 1]``.  A term counts fully when it hits summary, tags or
+        entities, 0.9 when only a concept (synonym) matches, and 0.25 when it
+        only appears in the payload.
+        """
+        limit = max(1, int(limit))
+        text = (query or "").strip()
+        if not text:
+            return [
+                (record, 1.0)
+                for record in self.recent(limit, kind=kind)
+                if include_stale or not record.stale
+            ]
+        query_terms = terms(text)
+        if not query_terms:
+            return []
+
+        wanted_tags = {
+            str(tag).strip().lower() for tag in (tags or []) if str(tag).strip()
+        }
         rows = self._conn.execute(
             "SELECT * FROM memories WHERE kind = ? ORDER BY created_at DESC, record_id DESC"
             if kind
@@ -113,30 +197,41 @@ class SQLiteMemoryEngine:
             (kind,) if kind else (),
         ).fetchall()
 
-        scored: list[tuple[int, MemoryRecord]] = []
+        candidates: list[tuple[MemoryRecord, tuple[Any, ...]]] = []
         for row in rows:
             record = self._row_to_record(row)
-            record_tags = {str(tag).lower() for tag in record.tags}
-            if wanted_tags and not wanted_tags.issubset(record_tags):
+            if record.stale and not include_stale:
                 continue
-            summary = record.summary.lower()
-            tag_text = " ".join(record.tags).lower()
-            payload_text = _json_dump(record.payload).lower()
-            combined = f"{summary} {tag_text} {payload_text}"
-            if not all(token in combined for token in tokens):
+            if wanted_tags:
+                record_tags = {str(tag).lower() for tag in record.tags}
+                if not wanted_tags.issubset(record_tags):
+                    continue
+            candidates.append((record, self._fields(record)))
+        if not candidates:
+            return []
+
+        document_count = len(candidates)
+        idf: dict[str, float] = {}
+        for term in query_terms:
+            df = sum(1 for _record, fields in candidates if self._match_factor(term, fields) > 0)
+            idf[term.text] = math.log(1.0 + document_count / (1.0 + df))
+
+        scored: list[tuple[float, MemoryRecord]] = []
+        for record, fields in candidates:
+            total = 0.0
+            matched = 0.0
+            for term in query_terms:
+                weight = term.weight * idf[term.text]
+                total += weight
+                matched += weight * self._match_factor(term, fields)
+            if total <= 0:
                 continue
-            score = 0
-            for token in tokens:
-                if token in summary:
-                    score += 3
-                if token in tag_text:
-                    score += 2
-                if token in payload_text:
-                    score += 1
-            scored.append((score, record))
+            score = matched / total
+            if score >= min_score:
+                scored.append((score, record))
 
         scored.sort(key=lambda item: (item[0], item[1].created_at), reverse=True)
-        return [record for _, record in scored[:limit]]
+        return [(record, round(score, 6)) for score, record in scored[:limit]]
 
     def get(self, record_id: str) -> Optional[MemoryRecord]:
         row = self._conn.execute(
@@ -160,16 +255,30 @@ class SQLiteMemoryEngine:
         return [self._row_to_record(row) for row in rows]
 
     # ------------------------------------------------------------- extra helpers
+    def touch(self, record_id: str, *, at: Optional[str] = None) -> bool:
+        """Record that a memory was used (``use_count`` / ``last_used_at``)."""
+        record = self.get(record_id)
+        if record is None:
+            return False
+        from datetime import datetime, timezone
+
+        record.use_count = int(record.use_count) + 1
+        record.last_used_at = at or datetime.now(timezone.utc).isoformat()
+        self.store(record)
+        return True
+
     def delete(self, record_id: str) -> bool:
         cursor = self._conn.execute(
             "DELETE FROM memories WHERE record_id = ?", (record_id,)
         )
         self._conn.commit()
+        self._field_cache.pop(record_id, None)
         return cursor.rowcount > 0
 
     def clear(self) -> int:
         cursor = self._conn.execute("DELETE FROM memories")
         self._conn.commit()
+        self._field_cache.clear()
         return max(0, int(cursor.rowcount))
 
     def count(self, *, kind: Optional[str] = None) -> int:
@@ -190,10 +299,61 @@ class SQLiteMemoryEngine:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
 
+    # ---------------------------------------------------------------- scoring
+    def _fields(self, record: MemoryRecord) -> tuple[Any, ...]:
+        cached = self._field_cache.get(record.record_id)
+        if cached is not None:
+            return cached
+        head = " ".join(
+            part
+            for part in (
+                record.summary,
+                record.problem,
+                record.root_cause,
+                record.fix,
+            )
+            if part
+        ).lower()
+        tag_text = " ".join(record.tags).lower()
+        entity_text = " ".join(record.entities).lower()
+        payload_text = _json_dump(record.payload).lower()
+        fields = (
+            head,
+            tag_text,
+            entity_text,
+            payload_text,
+            concepts_in(head),
+            concepts_in(tag_text),
+            concepts_in(entity_text),
+            concepts_in(payload_text),
+        )
+        self._field_cache[record.record_id] = fields
+        return fields
+
+    @staticmethod
+    def _match_factor(term: Term, fields: tuple[Any, ...]) -> float:
+        head, tag_text, entity_text, payload_text, head_c, tag_c, entity_c, payload_c = fields
+        if term.text in head or term.text in tag_text or term.text in entity_text:
+            return 1.0
+        if term.text in payload_text:
+            return 0.25
+        if term.concept:
+            if term.concept in head_c or term.concept in tag_c or term.concept in entity_c:
+                return 0.9
+            if term.concept in payload_c:
+                return 0.25
+        return 0.0
+
     @staticmethod
     def _row_to_record(row: sqlite3.Row) -> MemoryRecord:
         payload = _json_load(row["payload"], {})
         tags = _json_load(row["tags"], [])
+        meta_raw = row["meta"] if "meta" in row.keys() else "{}"
+        meta = _json_load(meta_raw, {})
+        if not isinstance(meta, dict):
+            meta = {}
+        evidence = meta.get("evidence", [])
+        entities = meta.get("entities", [])
         return MemoryRecord(
             record_id=str(row["record_id"]),
             task_id=str(row["task_id"]),
@@ -202,6 +362,15 @@ class SQLiteMemoryEngine:
             payload=payload if isinstance(payload, dict) else {"value": payload},
             created_at=str(row["created_at"]),
             tags=[str(tag) for tag in tags] if isinstance(tags, list) else [],
+            problem=str(meta.get("problem", "") or ""),
+            root_cause=str(meta.get("root_cause", "") or ""),
+            fix=str(meta.get("fix", "") or ""),
+            evidence=[str(item) for item in evidence] if isinstance(evidence, list) else [],
+            outcome=str(meta.get("outcome", "") or ""),
+            entities=[str(item) for item in entities] if isinstance(entities, list) else [],
+            last_used_at=str(meta.get("last_used_at", "") or ""),
+            use_count=int(meta.get("use_count", 0) or 0),
+            stale=bool(meta.get("stale", False)),
         )
 
 

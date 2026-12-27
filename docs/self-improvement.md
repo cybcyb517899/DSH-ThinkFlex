@@ -75,6 +75,7 @@
 
 ## 变更记录
 
+- 2026-12-26：**vNext P0：Memory v2。** 新增 `dsh_neuron/memory/tokenize.py`（中文概念词表最长匹配 + CJK 二元组回退 + 拉丁词拆分 + 停用词）；`MemoryRecord` 增加 problem/root_cause/fix/evidence/outcome/entities/last_used_at/use_count/stale 字段，`record_from_session()` 改为结论优先摘要；`sqlite_store.py` 增加 `meta` 列自动迁移、加权计分 + IDF + 阈值、`search_scored()`、`touch()`、`stale` 过滤；`sidecar._memory_hints()` 只在分数 ≥ 0.55 时注入且总长 ≤ 300 字符。新增 `tests/test_memory_v2.py`（18 个用例）。Python 测试 271 个通过；两个 JS 集成测试通过；嵌入副本已同步。设计文档存为 `docs/vnext-architecture.md`，说明见 `docs/vnext-p0-memory.md`。
 - 2026-12-26：**审计待办 3、4 完成。** `dsh_plugin/lib/index.js`：`agent/pre-step` 异常在
   `failOpen=false` 时取消步骤；`tools/pre-execute` 的确认闸门与工具预算检查在 sidecar 出错时
   返回 `deny`；用量写入失败标记桥不健康。新增硬上限配置（`hardMaxModelCalls` 等五项 +

@@ -200,16 +200,43 @@ class Sidecar:
         return status
 
     def _memory_hints(self, task_text: str, limit: int = 3) -> list[dict[str, Any]]:
-        """Retrieve relevant prior experience while keeping secrets out."""
+        """Retrieve relevant prior experience while keeping secrets out.
+
+        vNext: hints are only injected above the injection threshold and the
+        total injected text is capped (300 characters, a conservative proxy
+        for 300 tokens).  Lower-scoring records stay available through the
+        explicit ``memory_search`` tool instead of being pushed into the
+        prompt.
+        """
+        from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
+
         try:
-            records = self.governor.memory.search(task_text, limit=max(1, int(limit)))
+            search_scored = getattr(self.governor.memory, "search_scored", None)
+            if callable(search_scored):
+                scored = search_scored(
+                    task_text,
+                    limit=max(1, int(limit)),
+                    min_score=DEFAULT_INJECT_THRESHOLD,
+                )
+            else:
+                scored = [
+                    (record, 1.0)
+                    for record in self.governor.memory.search(
+                        task_text, limit=max(1, int(limit))
+                    )
+                ]
         except Exception:
             return []
         hints: list[dict[str, Any]] = []
-        for record in records:
+        budget = 300
+        touch = getattr(self.governor.memory, "touch", None)
+        for record, score in scored:
+            if budget <= 0:
+                break
             summary = redact_secrets(record.summary)
-            if len(summary) > 600:
-                summary = summary[:597] + "..."
+            if len(summary) > budget:
+                summary = summary[: max(0, budget - 3)] + "..."
+            budget -= len(summary)
             hints.append(
                 {
                     "record_id": record.record_id,
@@ -218,8 +245,14 @@ class Sidecar:
                     "summary": summary,
                     "tags": [redact_secrets(tag) for tag in record.tags],
                     "created_at": record.created_at,
+                    "score": round(float(score), 3),
                 }
             )
+            if callable(touch):
+                try:
+                    touch(record.record_id)
+                except Exception:
+                    pass
         return hints
 
     @staticmethod
