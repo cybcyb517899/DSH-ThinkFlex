@@ -28,9 +28,9 @@ _TERM_RE = re.compile(
 )
 
 #: Recall threshold: below this a record is not returned by ``search()``.
-DEFAULT_RECALL_THRESHOLD = 0.35
+DEFAULT_RECALL_THRESHOLD = 0.45
 #: Injection threshold: below this a record is not auto-injected into a prompt.
-DEFAULT_INJECT_THRESHOLD = 0.55
+DEFAULT_INJECT_THRESHOLD = 0.65
 
 #: Concept -> synonyms.  Keys are concept ids (Chinese labels); values are the
 #: surface forms found in user text (Chinese and English).  Keep this list

@@ -100,6 +100,25 @@ class ChineseRecallTests(unittest.TestCase):
         hits = self.engine.search("the session keeps timing out")
         self.assertIn("sess-1", [record.record_id for record in hits])
 
+    def test_long_paraphrase_is_not_diluted_by_unmatched_bigrams(self):
+        # Regression: dividing by total query weight buried correct records
+        # under the paraphrase's unmatched fallback bigrams (benchmark
+        # recall was 4/24).  Only strong terms form the denominator now.
+        for record_id, summary in (
+            ("redis-1", "问题：Redis 热点缓存过期瞬间数据库被打爆。修复：热点 key 用逻辑过期加互斥锁重建。"),
+            ("kafka-1", "问题：Kafka 消费延迟持续上涨，消费者反复再平衡。修复：调大 max.poll.interval.ms。"),
+            ("nginx-1", "问题：Nginx 高峰期出现 502，上游连接被拒。修复：调大 upstream 连接池。"),
+        ):
+            self.engine.store(
+                MemoryRecord(record_id=record_id, task_id=record_id, kind="episode", summary=summary)
+            )
+        hits = self.engine.search("爆款商品的缓存一到期，后端数据库就被流量冲垮，怎么防")
+        self.assertEqual(hits[0].record_id, "redis-1")
+        scored = self.engine.search_scored(
+            "消息越积越多，消费者还老是重新分配分区，是怎么回事", min_score=0.0
+        )
+        self.assertEqual(scored[0][0].record_id, "kafka-1")
+
     def test_stale_records_are_not_recalled(self):
         stale = payment_record("payment-stale")
         stale.stale = True

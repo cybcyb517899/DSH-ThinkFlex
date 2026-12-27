@@ -170,10 +170,16 @@ class SQLiteMemoryEngine:
     ) -> list[tuple[MemoryRecord, float]]:
         """Search and return ``(record, score)`` pairs.
 
-        The score is the IDF-weighted fraction of query terms matched, in
-        ``[0, 1]``.  A term counts fully when it hits summary, tags or
-        entities, 0.9 when only a concept (synonym) matches, and 0.25 when it
-        only appears in the payload.
+        The score is in ``[0, 1]``: IDF-weighted matched weight divided by
+        the weight of the query's *strong* terms (concept and Latin terms,
+        weight >= 1).  Fallback CJK bigrams add matched weight but never
+        dilute the denominator -- a paraphrase is mostly unmatched bigrams,
+        and counting them made correct records score below any usable
+        threshold.  A term counts fully when it hits summary, tags or
+        entities, 0.9 when only a concept (synonym) matches, and 0.25 when
+        it only appears in the payload.  Queries with no strong term (pure
+        bigram paraphrases) use a saturating absolute score,
+        ``matched / (matched + 2)``, for the same anti-dilution reason.
         """
         limit = max(1, int(limit))
         text = (query or "").strip()
@@ -219,14 +225,25 @@ class SQLiteMemoryEngine:
         scored: list[tuple[float, MemoryRecord]] = []
         for record, fields in candidates:
             total = 0.0
+            strong_total = 0.0
             matched = 0.0
             for term in query_terms:
                 weight = term.weight * idf[term.text]
                 total += weight
+                if term.weight >= 1.0:
+                    strong_total += weight
                 matched += weight * self._match_factor(term, fields)
-            if total <= 0:
+            if strong_total > 0:
+                score = min(1.0, matched / strong_total)
+            elif total > 0:
+                score = matched / (matched + 2.0)
+                if len(query_terms) <= 3:
+                    # Short keyword queries ("法国", "旧记录") carry too
+                    # little absolute weight for the saturating score;
+                    # their matched fraction is the honest signal.
+                    score = max(score, matched / total)
+            else:
                 continue
-            score = matched / total
             if score >= min_score:
                 scored.append((score, record))
 
