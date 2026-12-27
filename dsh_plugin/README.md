@@ -84,6 +84,8 @@ dsh --profile neuron-test --dump-config
     hardMaxDurationSeconds: 86400
     hardMaxRetries: 20
     maxControlledSessions: 128
+    toolProfile: silent     # silent = only 6 core tools model-facing (~0.7k schema tokens/req); full = all 21 (~3.3k)
+    duplicateToolLimit: 3   # deny the Nth consecutive identical tool call; 0 disables
 ```
 
 ## 已核实的 API 接口

@@ -56,11 +56,30 @@ export const Config = Schema.object({
   // plugin refuses to start a new governed session instead of growing its
   // in-memory maps without bound.
   maxControlledSessions: Schema.number().default(128),
+  // Silent-neuron gate at the JS layer (vNext P2): every registered tool's
+  // schema is sent to the model on every request, so the default 'silent'
+  // profile exposes only the six core tools (~0.7k schema tokens instead of
+  // ~3.3k for all twenty-one).  'full' restores the advanced evidence /
+  // hypothesis / autonomy tools for operators who want them model-facing.
+  toolProfile: Schema.string().default('silent'),
+  // Consecutive identical non-neuron tool calls allowed before the gate
+  // intervenes and denies the repeat.  0 disables duplicate intervention.
+  duplicateToolLimit: Schema.number().default(3),
 })
+
+const CORE_TOOLS = new Set([
+  'neuron_start',
+  'neuron_status',
+  'neuron_memory',
+  'neuron_complete',
+  'neuron_decide',
+  'neuron_control',
+])
 
 const JSON_OUTPUT = {
   schema: { type: 'object', additionalProperties: true },
-  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+  // Compact JSON: pretty-printing tool results is pure token overhead.
+  render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
 }
 
 const arrayOfString = {
@@ -330,6 +349,21 @@ export function apply(ctx, rawConfig) {
     }))
   }
 
+  const silentProfile = config.toolProfile !== 'full'
+  const registerTool = (definition) => {
+    if (silentProfile && !CORE_TOOLS.has(definition.name)) return
+    ctx.tools.register(definition)
+  }
+  // Per-agent consecutive-duplicate tool tracking for gate intervention.
+  const duplicateRuns = new Map()
+  const budgetSteered = new Set()
+  // Explosion/risk gate (vNext P2): after an explosion deny, let this many
+  // tool calls through before denying again (JS-side refractory, on top of
+  // the sidecar gate's own refractory steps).  Risk steers once per session.
+  const EXPLOSION_COOLDOWN_CALLS = 5
+  const explosionCooldown = new Map()
+  const riskSteered = new Set()
+
   const tool = (options) => defineTool({
     name: options.name,
     description: options.description,
@@ -342,7 +376,7 @@ export function apply(ctx, rawConfig) {
     },
   })
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_start',
     description: 'Start or replace the Cognitive Governor session for this agent. '
       + 'Use for complex tasks when you want a reasoning budget, repetition control and evidence checks. '
@@ -390,7 +424,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_status',
     description: 'Return the Cognitive Governor status for this agent: task type, mode, budget, '
       + 'evidence, verification and the latest decision.',
@@ -400,7 +434,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_memory',
     description: 'Search, list, or delete DSH-ThinkFlex cross-task memory. '
       + 'Use action=clear to delete all records; action=delete requires record_id.',
@@ -439,7 +473,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_health',
     description: 'Ping the Python governance sidecar and report whether it is healthy, '
       + 'the last error, and the failOpen/failClosed policy.',
@@ -456,7 +490,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_round',
     description: 'Report one visible reasoning round for repetition detection. '
       + 'Pass only facts/evidence/constraints you actually obtained. '
@@ -479,7 +513,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_evidence',
     description: 'Set the evidence list used for heuristic confidence. '
       + 'Reliability is 0..1 and is only a claim; kind/source_id/acquisition/verification_status '
@@ -517,7 +551,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_verify',
     description: 'Record verification progress. This feeds the objective confidence estimate '
       + 'and distinguishes required verification; model self-confidence is only advisory.',
@@ -535,7 +569,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_hypothesis',
     description: 'Track a structured hypothesis, its evidence and counterexamples. '
       + 'A counterexample only refutes when it is independent, direct and reproducible; '
@@ -587,7 +621,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_credibility',
     description: 'Triage the credibility of one evidence source from its provenance '
       + '(kind, acquisition, independence, verification status, local artifact or '
@@ -616,7 +650,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_case_rank',
     description: 'Retrieve and rank real-case evidence candidates for a hypothesis. '
       + 'Pass candidates gathered by the agent (e.g. from literature or the web); '
@@ -649,7 +683,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_complete',
     description: 'Mark whether the task is complete and list completed/unfinished parts. '
       + 'The decision returned by the governor determines whether verification or user confirmation is still required.',
@@ -663,7 +697,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_decide',
     description: 'Ask the Cognitive Governor for a decision (continue/stop/verify/ask_user) '
       + 'based on current budget, evidence, verification and repetition state.',
@@ -673,7 +707,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_control',
     description: 'Pause, resume, stop, reset, or confirm Governor control for this agent or globally. '
       + 'Use action "confirm" after the Governor asks for user confirmation on a high-error-cost task.',
@@ -696,7 +730,7 @@ export function apply(ctx, rawConfig) {
   // Discovery and planning are read-only. Approving a plan or executing an
   // experiment is gated by DSH's own approval prompt in tools/pre-execute
   // below; the Python engine still has no self-approval path.
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_discover',
     description: 'Discover knowledge gaps from the current task state. Read-only: this does not '
       + 'approve a plan or execute an experiment.',
@@ -718,7 +752,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_plan',
     description: 'Propose a research plan for a discovered knowledge gap. The plan requires '
       + 'approval before it can be executed.',
@@ -730,7 +764,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_approve',
     description: 'Approve or reject a proposed research plan. Approving requires DSH user approval; '
       + 'set approved=false to reject without execution.',
@@ -751,7 +785,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_execute',
     description: 'Execute a registered read-only experiment for an approved research plan. '
       + 'Requires the approval_id returned by neuron_autonomy_approve and a DSH user approval.',
@@ -772,7 +806,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_evaluate',
     description: 'Self-evaluate a completed experiment result. Returns supported/refuted/inconclusive/failed '
       + 'plus confidence change, lessons and next action.',
@@ -787,7 +821,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_status',
     description: 'Return the Phase 6 autonomy status: gaps, plans, approvals, experiments, '
       + 'budget and audit entries.',
@@ -797,7 +831,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_autonomy_experiments',
     description: 'List the experiments registered as read-only and available to the autonomy engine.',
     parameters: {},
@@ -806,7 +840,7 @@ export function apply(ctx, rawConfig) {
     },
   }))
 
-  ctx.tools.register(tool({
+  registerTool(tool({
     name: 'neuron_self_improve',
     description: 'Report the user-authorized self-improvement grant for this plugin and, when paths '
       + 'are given, whether editing those repository paths is permitted. The grant lives in '
@@ -1006,10 +1040,27 @@ export function apply(ctx, rawConfig) {
         },
       }
     }
-    if (!config.enforceToolBudget || !exec.agent) return decision
+    if (!exec.agent) return decision
     if (String(exec.name).startsWith('neuron_')) return decision
     const key = String(exec.agent.id)
     if (!activeControlledAgents.has(key)) return decision
+    // Gate intervention (duplicate neuron): deny the Nth consecutive
+    // identical tool call instead of letting it burn another round trip.
+    const duplicateLimit = Number(config.duplicateToolLimit ?? 3)
+    if (duplicateLimit > 0) {
+      const signature = `${exec.name}:${JSON.stringify(exec.arguments ?? {})}`
+      const run = duplicateRuns.get(key)
+      const count = run?.signature === signature ? run.count + 1 : 1
+      duplicateRuns.set(key, { signature, count })
+      if (count >= duplicateLimit) {
+        return {
+          kind: 'deny',
+          reason: `dsh-thinkflex gate: ${exec.name} called ${count} times in a row with identical arguments. `
+            + 'Change approach or answer with the evidence already gathered.',
+        }
+      }
+    }
+    if (!config.enforceToolBudget) return decision
     try {
       const status = await bridge.status(key)
       const budget = status.session?.budget
@@ -1023,7 +1074,60 @@ export function apply(ctx, rawConfig) {
             + 'Use the remaining evidence to answer, or ask the user for permission to continue.',
         }
       }
-      await bridge.request({ op: 'record', key, kind: 'tool_call', count: 1 })
+      // Gate intervention (budget neuron): one short wrap-up steer when the
+      // tool budget is nearly exhausted, instead of per-round reporting.
+      if (maxTools > 0 && usedTools / maxTools >= 0.95 && !budgetSteered.has(key)
+        && typeof exec.agent.steer === 'function') {
+        budgetSteered.add(key)
+        exec.agent.steer(createUserMessage({
+          content: [{
+            type: 'text',
+            text: `Tool budget nearly exhausted (${usedTools}/${maxTools}). Wrap up with the evidence already gathered.`,
+          }],
+          source: { kind: 'user' },
+        }))
+      }
+      // Pass tool name/args so the sidecar risk neuron can judge this call;
+      // the returned gate status carries any fresh intervention.
+      const recorded = await bridge.request({
+        op: 'record',
+        key,
+        kind: 'tool_call',
+        count: 1,
+        tool: String(exec.name),
+        args: exec.arguments ?? {},
+      })
+      const gate = recorded?.gate
+      const intervention = gate?.last_intervention
+      const fresh = intervention && intervention.step === gate.step
+      if (fresh && intervention.reason === 'explosion') {
+        const cooldown = explosionCooldown.get(key) ?? 0
+        if (cooldown <= 0) {
+          explosionCooldown.set(key, EXPLOSION_COOLDOWN_CALLS)
+          return {
+            kind: 'deny',
+            reason: 'dsh-thinkflex gate: tool/token burn rate far above baseline (explosion neuron). '
+              + 'Stop and reassess: wrap up with gathered evidence or change strategy before more tool calls.',
+          }
+        }
+        explosionCooldown.set(key, cooldown - 1)
+      } else if ((explosionCooldown.get(key) ?? 0) > 0) {
+        explosionCooldown.set(key, explosionCooldown.get(key) - 1)
+      }
+      if (fresh && intervention.reason === 'risk' && !riskSteered.has(key)
+        && typeof exec.agent.steer === 'function') {
+        // Risk is rule-matched and false positives are costly (e.g. a `prod`
+        // variable name), so steer once instead of denying.
+        riskSteered.add(key)
+        exec.agent.steer(createUserMessage({
+          content: [{
+            type: 'text',
+            text: 'High-risk operation detected without verification evidence. '
+              + 'Verify the target and scope before proceeding; if this is a false alarm, continue.',
+          }],
+          source: { kind: 'user' },
+        }))
+      }
       return decision
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

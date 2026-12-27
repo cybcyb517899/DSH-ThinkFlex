@@ -26,6 +26,8 @@ const config = {
   defaultReasoningDepth: '',
   defaultBudgetLevel: '',
   timeoutMs: 30_000,
+  toolProfile: 'full',
+  duplicateToolLimit: 3,
 }
 
 const tools = new Map()
@@ -540,6 +542,115 @@ config.maxControlledSessions = previousSessionCap
 const health = await tools.get('neuron_health').execute({}, exec)
 assert.equal(health.healthy, true, 'health monitor reports a live sidecar')
 assert.equal(health.failOpen, true, 'failOpen default is reported')
+
+// 13. Silent profile (vNext P2): only core tools are model-facing, cutting
+// per-request schema tokens; duplicate tool calls are gate-denied.
+{
+  const silentTools = new Map()
+  const silentListeners = new Map()
+  const silentDisposers = []
+  const silentCtx = {
+    logger,
+    tools: {
+      register(definition) {
+        silentTools.set(definition.name, definition)
+        return () => silentTools.delete(definition.name)
+      },
+    },
+    on(name, handler) {
+      if (!silentListeners.has(name)) silentListeners.set(name, [])
+      silentListeners.get(name).push(handler)
+    },
+    effect(factory) {
+      const dispose = factory()
+      if (typeof dispose === 'function') silentDisposers.push(dispose)
+    },
+  }
+  apply(silentCtx, { ...config, toolProfile: 'silent' })
+  assert.equal(silentTools.size, 6, 'silent profile registers only core tools')
+  assert.ok(!silentTools.has('neuron_autonomy_discover'), 'advanced tools hidden in silent profile')
+  const schemaChars = [...silentTools.values()]
+    .reduce((sum, d) => sum + JSON.stringify({
+      name: d.name, description: d.description, parameters: d.parameters,
+    }).length, 0)
+  assert.ok(schemaChars < 4000, `silent schema stays small (${schemaChars} chars)`)
+
+  const dupAgent = { id: `agent-dup-${Date.now()}`, cancel() {}, steer() {} }
+  await silentTools.get('neuron_start').execute(
+    { task: '排查支付服务重复扣款的问题。', max_tool_calls: 500, max_duration_seconds: 60 },
+    { agent: dupAgent },
+  )
+  const pre = silentListeners.get('tools/pre-execute')[0]
+  const call = () => pre(
+    { name: 'read_file', agent: dupAgent, arguments: { path: 'a.py' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal((await call()).kind, 'allow')
+  assert.equal((await call()).kind, 'allow')
+  const third = await call()
+  assert.equal(third.kind, 'deny', 'third identical tool call is gate-denied')
+  assert.match(third.reason, /gate/)
+  const different = await pre(
+    { name: 'read_file', agent: dupAgent, arguments: { path: 'b.py' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal(different.kind, 'allow', 'different arguments reset the duplicate run')
+
+  // Explosion neuron: tiny burn baseline (40 calls over 3600s) so a burst
+  // of tool calls fires it; JS must deny, then cool down.
+  const boomSteers = []
+  const boomAgent = {
+    id: `agent-boom-${Date.now()}`, cancel() {}, steer(m) { boomSteers.push(m) },
+  }
+  await silentTools.get('neuron_start').execute(
+    { task: '对大型分布式系统做全面安全审计，分析死锁、数据一致性与故障恢复，验证每个结论' },
+    { agent: boomAgent },
+  )
+  let boomDenied = null
+  for (let i = 0; i < 15 && !boomDenied; i += 1) {
+    const r = await pre(
+      { name: 'read_file', agent: boomAgent, arguments: { path: `f${i}.py` } },
+      async () => ({ kind: 'allow' }),
+    )
+    if (r.kind === 'deny') boomDenied = r
+  }
+  assert.ok(boomDenied, 'explosion neuron denies a tool call during a burst')
+  assert.match(boomDenied.reason, /explosion/)
+  const afterBoom = await pre(
+    { name: 'read_file', agent: boomAgent, arguments: { path: 'after.py' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal(afterBoom.kind, 'allow', 'explosion cooldown lets the next call through')
+
+  // Risk neuron: high-risk tool without verification steers once, never denies.
+  const riskSteers = []
+  const riskAgent = {
+    id: `agent-risk-${Date.now()}`, cancel() {}, steer(m) { riskSteers.push(m) },
+  }
+  await silentTools.get('neuron_start').execute(
+    { task: '对大型分布式系统做全面安全审计，分析死锁、数据一致性与故障恢复，验证每个结论' },
+    { agent: riskAgent },
+  )
+  const risky = await pre(
+    { name: 'shell', agent: riskAgent, arguments: { command: 'rm -rf /tmp/old-data' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal(risky.kind, 'allow', 'risk neuron does not deny')
+  assert.equal(riskSteers.length, 1, 'risk neuron steers once')
+  const risky2 = await pre(
+    { name: 'shell', agent: riskAgent, arguments: { command: 'drop table users' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal(risky2.kind, 'allow')
+  assert.equal(riskSteers.length, 1, 'risk steer does not repeat in the same session')
+  const safe = await pre(
+    { name: 'read_file', agent: riskAgent, arguments: { path: 'README.md' } },
+    async () => ({ kind: 'allow' }),
+  )
+  assert.equal(safe.kind, 'allow', 'safe call unaffected')
+  assert.equal(riskSteers.length, 1, 'safe call adds no steer')
+  for (const dispose of silentDisposers) dispose()
+}
 
 for (const dispose of disposers) dispose()
 console.log('plugin integration tests passed')
