@@ -1,0 +1,197 @@
+"""vNext P1: three-state gate (BYPASS / WATCH / INTERVENE) tests."""
+
+import unittest
+
+from dsh_neuron.memory import MemoryRecord, SQLiteMemoryEngine
+from dsh_neuron.neural.gate import (
+    GateConfig,
+    GateState,
+    NeuronGate,
+)
+from dsh_neuron.sidecar import Sidecar
+
+
+class GateTests(unittest.TestCase):
+    def test_initial_state_is_bypass(self):
+        gate = NeuronGate()
+        self.assertEqual(gate.state, GateState.BYPASS)
+        self.assertEqual(gate.status()["state"], "bypass")
+
+    def test_config_validation(self):
+        with self.assertRaises(ValueError):
+            GateConfig(theta_watch=1.0, theta_intervene=1.0)
+        with self.assertRaises(ValueError):
+            GateConfig(decay=0.0)
+        with self.assertRaises(ValueError):
+            GateConfig(budget_warn_ratio=0.9, budget_brake_ratio=0.8)
+
+    def test_duplicate_tool_calls_escalate_to_intervene(self):
+        gate = NeuronGate()
+        self.assertFalse(gate.track_tool_call("read_file", {"path": "a"}))
+        self.assertEqual(GateState.BYPASS, gate.step({"duplicate": 0.0}))
+        self.assertTrue(gate.track_tool_call("read_file", {"path": "a"}))
+        self.assertEqual(GateState.WATCH, gate.step({"duplicate": 0.6}))
+        self.assertTrue(gate.track_tool_call("read_file", {"path": "a"}))
+        self.assertEqual(GateState.INTERVENE, gate.step({"duplicate": 0.6}))
+        self.assertEqual(gate.status()["last_intervention"]["reason"], "duplicate")
+        self.assertEqual(gate.status()["last_intervention"]["level"], "hint")
+
+    def test_budget_current_thresholds(self):
+        gate = NeuronGate()
+        self.assertEqual(0.0, gate.budget_current(0.69))
+        self.assertEqual(0.3, gate.budget_current(0.70))
+        self.assertEqual(0.3, gate.budget_current(0.94))
+        self.assertEqual(0.8, gate.budget_current(0.95))
+
+    def test_memory_current_uses_two_thresholds(self):
+        gate = NeuronGate()
+        self.assertEqual(0.0, gate.memory_current(0.34, inject_threshold=0.55))
+        self.assertEqual(0.45, gate.memory_current(0.45, inject_threshold=0.55))
+        self.assertEqual(1.0, gate.memory_current(0.55, inject_threshold=0.55))
+
+    def test_global_inhibition_scales_other_neurons(self):
+        gate = NeuronGate()
+        gate.step({"budget": 0.8})
+        self.assertAlmostEqual(0.8, gate.neurons["budget"].membrane, places=6)
+        gate.step({"duplicate": 1.0})
+        self.assertEqual(GateState.INTERVENE, gate.state)
+        # 0.8 * 0.85 (own leak) * 0.5 (global inhibition)
+        self.assertAlmostEqual(0.34, gate.neurons["budget"].membrane, places=6)
+
+    def test_refractory_blocks_repeat_intervention(self):
+        gate = NeuronGate()
+        for _ in range(3):
+            duplicate = gate.track_tool_call("read_file", {"path": "a"})
+            gate.step({"duplicate": 0.6 if duplicate else 0.0})
+        self.assertEqual(GateState.INTERVENE, gate.state)
+        count = gate.intervention_count
+        gate.track_tool_call("read_file", {"path": "a"})
+        state = gate.step({"duplicate": 0.6})
+        self.assertNotEqual(GateState.INTERVENE, state)
+        self.assertEqual(count, gate.intervention_count)
+
+    def test_reset_clears_state(self):
+        gate = NeuronGate()
+        gate.step({"memory": 1.0})
+        self.assertEqual(gate.intervention_count, 1)
+        gate.reset()
+        self.assertEqual(gate.state, GateState.BYPASS)
+        self.assertEqual(gate.intervention_count, 0)
+        self.assertIsNone(gate.last_intervention)
+
+
+class SidecarGateTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = SQLiteMemoryEngine(":memory:")
+        self.sidecar = Sidecar(memory=self.engine)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def test_start_without_memory_stays_bypass(self):
+        result = self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "分析日志里的访问模式"}
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["result"]["gate"]["state"], "bypass")
+        self.assertEqual(result["result"]["memory_hints"], [])
+
+    def test_start_with_matching_memory_intervenes(self):
+        self.engine.store(
+            MemoryRecord(
+                record_id="payment-1",
+                task_id="t1",
+                kind="episode",
+                summary=(
+                    "问题：排查支付服务重复扣款，根因是回调没有做幂等处理；"
+                    "结论：回调按订单号加幂等键（任务已完成）"
+                ),
+                problem="排查支付服务重复扣款，根因是回调没有做幂等处理",
+                root_cause="回调没有做幂等处理",
+                fix="回调按订单号加幂等键",
+                outcome="completed",
+            )
+        )
+        result = self.sidecar.handle(
+            {
+                "id": 1,
+                "op": "start",
+                "key": "k1",
+                "task": "用户被扣了两次钱，支付回调那边是不是又出问题了",
+            }
+        )
+        gate = result["result"]["gate"]
+        self.assertEqual(gate["state"], "intervene")
+        self.assertEqual(gate["last_intervention"]["reason"], "memory")
+        self.assertEqual(gate["last_intervention"]["level"], "hint")
+        self.assertTrue(result["result"]["memory_hints"])
+
+    def test_duplicate_tool_calls_through_sidecar(self):
+        self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "整理项目文档"}
+        )
+        third = None
+        for index in range(3):
+            third = self.sidecar.handle(
+                {
+                    "id": index + 2,
+                    "op": "record",
+                    "key": "k1",
+                    "kind": "tool_call",
+                    "tool": "read_file",
+                    "args": {"path": "README.md"},
+                }
+            )
+        gate = third["result"]["gate"]
+        self.assertEqual(gate["state"], "intervene")
+        self.assertEqual(gate["last_intervention"]["reason"], "duplicate")
+
+    def test_budget_pressure_through_sidecar(self):
+        self.sidecar.handle(
+            {
+                "id": 1,
+                "op": "start",
+                "key": "k1",
+                "task": "审计一批配置文件",
+                "user_limits": {
+                    "max_model_calls": 5,
+                    "max_output_tokens": 1000,
+                    "max_tool_calls": 20,
+                },
+            }
+        )
+        first = self.sidecar.handle(
+            {
+                "id": 2,
+                "op": "record",
+                "key": "k1",
+                "kind": "model_call",
+                "tokens": 700,
+            }
+        )
+        self.assertNotEqual(first["result"]["gate"]["state"], "intervene")
+        second = self.sidecar.handle(
+            {
+                "id": 3,
+                "op": "record",
+                "key": "k1",
+                "kind": "model_call",
+                "tokens": 250,
+            }
+        )
+        gate = second["result"]["gate"]
+        self.assertEqual(gate["state"], "intervene")
+        self.assertEqual(gate["last_intervention"]["reason"], "budget")
+        self.assertEqual(gate["last_intervention"]["level"], "brake")
+
+    def test_gate_op_returns_status(self):
+        self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "整理项目文档"}
+        )
+        result = self.sidecar.handle({"id": 2, "op": "gate", "key": "k1"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["result"]["gate"]["state"], "bypass")
+
+
+if __name__ == "__main__":
+    unittest.main()

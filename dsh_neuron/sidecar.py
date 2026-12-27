@@ -25,6 +25,7 @@ from .hypotheses import HypothesisLedger
 from .memory import SQLiteMemoryEngine
 from .memory.privacy import redact_secrets
 from .memory.task_store import TaskSessionStore
+from .neural.gate import DUPLICATE_CURRENT, NeuronGate
 from .self_improvement import check_paths, find_repo_root, load_grant
 
 SIDECAR_PROTOCOL_VERSION = 1
@@ -51,8 +52,53 @@ class Sidecar:
         self.start_requests: dict[str, dict[str, Any]] = {}
         self.task_store = task_store or TaskSessionStore()
         self.memory_persisted: set[str] = set()
+        self.gates: dict[str, NeuronGate] = {}
 
     # ------------------------------------------------------------------ helpers
+    def _gate(self, key: str) -> NeuronGate:
+        gate = self.gates.get(key)
+        if gate is None:
+            gate = NeuronGate()
+            self.gates[key] = gate
+        return gate
+
+    @staticmethod
+    def _budget_ratio(session: Any) -> Optional[float]:
+        budget = getattr(session, "budget", None)
+        if budget is None:
+            return None
+        pairs = (
+            (getattr(budget, "consumed_model_calls", 0), getattr(budget, "max_model_calls", 0)),
+            (getattr(budget, "consumed_tokens", 0), getattr(budget, "max_output_tokens", 0)),
+            (getattr(budget, "consumed_tool_calls", 0), getattr(budget, "max_tool_calls", 1)),
+            (getattr(budget, "elapsed_seconds", 0.0), getattr(budget, "max_duration_seconds", 0.0)),
+        )
+        ratios = [used / maximum for used, maximum in pairs if maximum and maximum > 0]
+        return max(ratios) if ratios else None
+
+    def _note_gate(
+        self,
+        key: str,
+        session: Any,
+        *,
+        kind: str = "",
+        tool: str = "",
+        args: Any = None,
+    ) -> NeuronGate:
+        gate = self._gate(key)
+        signals: dict[str, float] = {}
+        detail: dict[str, Any] = {}
+        if kind == "tool_call":
+            duplicate = gate.track_tool_call(tool, args)
+            signals["duplicate"] = DUPLICATE_CURRENT if duplicate else 0.0
+            detail["duplicate"] = duplicate
+        ratio = self._budget_ratio(session)
+        if ratio is not None:
+            signals["budget"] = gate.budget_current(ratio)
+            detail["budget_ratio"] = round(ratio, 4)
+        gate.step(signals, detail)
+        return gate
+
     def _get(self, key: Optional[str]) -> Any:
         if not key:
             raise ValueError("missing session key")
@@ -157,10 +203,21 @@ class Sidecar:
         result["initial_decision"] = (
             session.initial_decision.to_dict() if session.initial_decision else None
         )
+        gate = NeuronGate()
+        self.gates[key] = gate
+        result["memory_hints"] = []
         if request.get("memory", True):
-            result["memory_hints"] = self._memory_hints(task_text)
-        else:
-            result["memory_hints"] = []
+            from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
+
+            scored = self._memory_scores(task_text)
+            best_score = max((score for _record, score in scored), default=0.0)
+            gate.step(
+                {"memory": gate.memory_current(best_score, inject_threshold=DEFAULT_INJECT_THRESHOLD)},
+                {"best_memory_score": round(best_score, 4)},
+            )
+            if gate.state.value == "intervene":
+                result["memory_hints"] = self._memory_hints_from(scored)
+        result["gate"] = gate.status()
         return result
 
     def _round(self, request: Mapping[str, Any]) -> dict[str, Any]:
@@ -199,38 +256,37 @@ class Sidecar:
         status.pop("audit", None)
         return status
 
-    def _memory_hints(self, task_text: str, limit: int = 3) -> list[dict[str, Any]]:
-        """Retrieve relevant prior experience while keeping secrets out.
-
-        vNext: hints are only injected above the injection threshold and the
-        total injected text is capped (300 characters, a conservative proxy
-        for 300 tokens).  Lower-scoring records stay available through the
-        explicit ``memory_search`` tool instead of being pushed into the
-        prompt.
-        """
-        from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
-
+    def _memory_scores(self, task_text: str, limit: int = 3) -> list[tuple[Any, float]]:
+        """Score prior memories against the task text (best match first)."""
         try:
             search_scored = getattr(self.governor.memory, "search_scored", None)
             if callable(search_scored):
-                scored = search_scored(
-                    task_text,
-                    limit=max(1, int(limit)),
-                    min_score=DEFAULT_INJECT_THRESHOLD,
-                )
-            else:
-                scored = [
-                    (record, 1.0)
-                    for record in self.governor.memory.search(
-                        task_text, limit=max(1, int(limit))
+                return list(
+                    search_scored(
+                        task_text,
+                        limit=max(1, int(limit)),
+                        min_score=0.0,
                     )
-                ]
+                )
+            return [
+                (record, 1.0)
+                for record in self.governor.memory.search(
+                    task_text, limit=max(1, int(limit))
+                )
+            ]
         except Exception:
             return []
+
+    def _memory_hints_from(self, scored: list[tuple[Any, float]]) -> list[dict[str, Any]]:
+        """Build injectable hints (secrets redacted, 300-char total cap)."""
+        from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
+
         hints: list[dict[str, Any]] = []
         budget = 300
         touch = getattr(self.governor.memory, "touch", None)
         for record, score in scored:
+            if float(score) < DEFAULT_INJECT_THRESHOLD:
+                continue
             if budget <= 0:
                 break
             summary = redact_secrets(record.summary)
@@ -255,6 +311,17 @@ class Sidecar:
                     pass
         return hints
 
+    def _memory_hints(self, task_text: str, limit: int = 3) -> list[dict[str, Any]]:
+        """Retrieve relevant prior experience while keeping secrets out.
+
+        vNext: hints are only injected above the injection threshold and the
+        total injected text is capped (300 characters, a conservative proxy
+        for 300 tokens).  Lower-scoring records stay available through the
+        explicit ``memory_search`` tool instead of being pushed into the
+        prompt.
+        """
+        return self._memory_hints_from(self._memory_scores(task_text, limit))
+
     @staticmethod
     def _string_list(value: Any) -> list[str]:
         if value is None:
@@ -278,7 +345,14 @@ class Sidecar:
             elif op == "tasks":
                 result = {"tasks": self.task_store.list_active()}
             elif op == "status":
-                result = self._result_for(self._get(request.get("key")))
+                key = str(request.get("key") or "")
+                session = self._get(key)
+                result = self._result_for(session)
+                result["gate"] = self._gate(key).status()
+            elif op == "gate":
+                key = str(request.get("key") or "")
+                self._get(key)
+                result = {"gate": self._gate(key).status()}
             elif op == "decide":
                 session = self._get(request.get("key"))
                 session.decide()
@@ -304,6 +378,13 @@ class Sidecar:
                 else:
                     raise ValueError(f"unknown record kind: {kind!r}")
                 result = self._result_for(session)
+                result["gate"] = self._note_gate(
+                    str(request.get("key") or ""),
+                    session,
+                    kind=kind,
+                    tool=str(request.get("tool") or request.get("name") or ""),
+                    args=request.get("args"),
+                ).status()
             elif op == "evidence":
                 session = self._get(request.get("key"))
                 raw_items = request.get("items") or []
