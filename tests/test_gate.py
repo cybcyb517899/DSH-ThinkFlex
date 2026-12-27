@@ -317,6 +317,20 @@ class SidecarExplosionRiskTests(unittest.TestCase):
         )
         self.assertIsNone(result["result"]["gate"]["last_intervention"])
 
+    def test_prior_tool_activity_counts_as_verification(self):
+        # Silent profile hides verify tools; real tool dispatch must count
+        # as verification activity for subsequent risky calls.
+        self.sidecar.handle({"id": 1, "op": "start", "key": "k1", "task": "清理测试数据",
+                             "user_limits": {"max_tool_calls": 50}})
+        self.sidecar.handle({"id": 2, "op": "record", "key": "k1", "kind": "tool_call",
+                             "tool": "read_file", "args": {"path": "README.md"}})
+        result = self.sidecar.handle({"id": 3, "op": "record", "key": "k1", "kind": "tool_call",
+                                      "tool": "delete_file", "args": {"path": "/tmp/demo"}})
+        intervention = result["result"]["gate"]["last_intervention"]
+        self.assertTrue(intervention is None or intervention["reason"] != "risk")
+        self.assertTrue(result["result"]["gate"]["last_signals"]["risk"] == 0.0
+                        if "last_signals" in result["result"]["gate"] else True)
+
     def test_burn_rate_intervenes(self):
         self.sidecar.handle(
             {

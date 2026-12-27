@@ -649,6 +649,36 @@ assert.equal(health.failOpen, true, 'failOpen default is reported')
   )
   assert.equal(safe.kind, 'allow', 'safe call unaffected')
   assert.equal(riskSteers.length, 1, 'safe call adds no steer')
+  // Auto-persist: final assistant text becomes memory conclusion at
+  // turn-stopping without the model calling neuron_complete.
+  const persistAgent = { id: `agent-persist-${Date.now()}`, cancel() {}, steer() {} }
+  const marker = `幂等键修复标记${Date.now()}`
+  await silentTools.get('neuron_start').execute(
+    { task: '排查支付服务重复扣款的问题。' },
+    { agent: persistAgent },
+  )
+  const silentStream = silentListeners.get('agent/assistant-stream')[0]
+  silentStream({ agent: persistAgent, frame: { type: 'start', attemptId: 'a1' } })
+  silentStream({
+    agent: persistAgent,
+    frame: { type: 'chunk', attemptId: 'a1', chunk: { type: 'text-delta', text: `根因是回调未做幂等，修复：按订单号加${marker}。` } },
+  })
+  silentStream({
+    agent: persistAgent,
+    frame: {
+      type: 'end', attemptId: 'a1',
+      outcome: { kind: 'committed', eventType: 'assistant/message' },
+    },
+  })
+  const turnStopping = silentListeners.get('agent/turn-stopping')[0]
+  await turnStopping({ agent: persistAgent, turn: 1 })
+  const found = await silentTools.get('neuron_memory').execute(
+    { action: 'search', query: marker, limit: 5 },
+    { agent: persistAgent },
+  )
+  assert.ok(JSON.stringify(found).includes(marker),
+    'auto-persisted conclusion is recallable from memory')
+
   for (const dispose of silentDisposers) dispose()
 }
 

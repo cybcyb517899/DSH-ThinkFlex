@@ -65,6 +65,10 @@ export const Config = Schema.object({
   // Consecutive identical non-neuron tool calls allowed before the gate
   // intervenes and denies the repeat.  0 disables duplicate intervention.
   duplicateToolLimit: Schema.number().default(3),
+  // Close the memory feedback chain in silent profile: at turn-stopping,
+  // persist the final assistant text as the task conclusion without
+  // requiring the model to call neuron_complete.
+  autoPersistMemory: Schema.boolean().default(true),
 })
 
 const CORE_TOOLS = new Set([
@@ -357,6 +361,9 @@ export function apply(ctx, rawConfig) {
   // Per-agent consecutive-duplicate tool tracking for gate intervention.
   const duplicateRuns = new Map()
   const budgetSteered = new Set()
+  const attemptText = new Map()
+  const lastAssistantText = new Map()
+  const persistedText = new Map()
   // Explosion/risk gate (vNext P2): after an explosion deny, let this many
   // tool calls through before denying again (JS-side refractory, on top of
   // the sidecar gate's own refractory steps).  Risk steers once per session.
@@ -1171,6 +1178,13 @@ export function apply(ctx, rawConfig) {
       if (frame.chunk?.type === 'usage') {
         attemptUsage.set(attemptId, frame.chunk.usage)
       }
+      if (frame.chunk?.type === 'text-delta') {
+        const delta = frame.chunk.text ?? frame.chunk.delta ?? frame.chunk.content ?? ''
+        if (typeof delta === 'string' && delta) {
+          const buf = (attemptText.get(attemptId) ?? '') + delta
+          attemptText.set(attemptId, buf.slice(-4000))
+        }
+      }
       return
     }
     if (frame.type !== 'end') return
@@ -1182,6 +1196,10 @@ export function apply(ctx, rawConfig) {
     const tokens = Number.isFinite(outputTokens) && outputTokens > 0 ? outputTokens : 0
     const succeeded = frame.outcome?.kind === 'committed'
       && frame.outcome?.eventType === 'assistant/message'
+    if (succeeded && attemptText.get(attemptId)) {
+      lastAssistantText.set(key, attemptText.get(attemptId))
+    }
+    attemptText.delete(attemptId)
     if (succeeded) {
       trackUsageWrite(key, bridge.request({
         op: 'record',
@@ -1230,6 +1248,22 @@ export function apply(ctx, rawConfig) {
           }],
           source: { kind: 'user' },
         }))
+      }
+      const steering = (config.autoSteerVerification && decision.action === 'verify')
+        || (config.autoSteerConfirmation && decision.action === 'ask_user')
+      const conclusion = (lastAssistantText.get(key) ?? '').trim()
+      if (config.autoPersistMemory !== false && !steering && conclusion
+        && persistedText.get(key) !== conclusion
+        && !result.session?.completed) {
+        persistedText.set(key, conclusion)
+        await bridge.request({
+          op: 'complete',
+          key,
+          completed: true,
+          conclusion: conclusion.slice(-1000),
+          completed_parts: [],
+          unfinished_parts: [],
+        })
       }
     } catch (error) {
       bridgeHealthy = false

@@ -95,6 +95,9 @@ _STOP_REASONS = {"COMPLETED", "BUDGET_EXHAUSTED", "FAILED", "NO_PROGRESS", "USER
 
 
 def _last_conclusion(snapshot: Mapping[str, Any]) -> str:
+    final = str(snapshot.get("final_conclusion") or "").strip()
+    if final:
+        return final
     rounds = snapshot.get("rounds") or []
     for item in reversed(list(rounds)):
         if isinstance(item, Mapping):

@@ -128,6 +128,7 @@ class GovernorSession:
         self.user_stop = False
         self.completed_parts: list[str] = []
         self.unfinished_parts: list[str] = []
+        self.final_conclusion: str = ""
 
         if classification.missing_information:
             self.needs_user_input = True
@@ -304,8 +305,11 @@ class GovernorSession:
         *,
         completed_parts: Optional[Sequence[str]] = None,
         unfinished_parts: Optional[Sequence[str]] = None,
+        conclusion: str = "",
     ) -> None:
         self.completed = bool(completed)
+        if conclusion:
+            self.final_conclusion = str(conclusion)[:2000]
         if completed_parts is not None:
             self.completed_parts = [str(item) for item in completed_parts]
         if unfinished_parts is not None:
@@ -505,6 +509,7 @@ class GovernorSession:
                 "initial_decision": self.initial_decision,
                 "last_decision": self.last_decision,
                 "completed": self.completed,
+                "final_conclusion": self.final_conclusion,
                 "stream_interrupted": self.stream_interrupted,
                 "needs_user_input": self.needs_user_input,
                 "requires_confirmation": self.requires_confirmation,
@@ -684,6 +689,7 @@ class GovernorSession:
             "unfinished_parts",
             "model_self_confidence",
             "stream_interrupted",
+            "final_conclusion",
         ):
             if field_name in snapshot:
                 setattr(session, field_name, snapshot[field_name])

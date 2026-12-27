@@ -163,6 +163,13 @@ class Sidecar:
             signals["risk"] = gate.risk_current(risky=risky, verified=verified)
             detail["risky_tool"] = risky
             detail["verified"] = verified
+            # Verification activity is derived from real tool dispatch, not
+            # model self-report: in silent profile the verify/evidence tools
+            # are hidden, so attempted would otherwise stay False forever.
+            # The current call is judged on prior state; it counts as
+            # activity for subsequent calls.
+            if tool:
+                session.verification.attempted = True
         rates = self._rate_signals(key, session)
         if rates:
             baselines = self._burn_baselines(session, gate)
@@ -509,6 +516,7 @@ class Sidecar:
                     bool(request.get("completed", True)),
                     completed_parts=request.get("completed_parts") or [],
                     unfinished_parts=request.get("unfinished_parts") or [],
+                    conclusion=str(request.get("conclusion") or ""),
                 )
                 result = self._result_for(session)
                 if (
