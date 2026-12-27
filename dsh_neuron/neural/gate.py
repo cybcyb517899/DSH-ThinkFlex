@@ -1,4 +1,4 @@
-"""Inhibitory-first three-state gate (vNext P1).
+"""Inhibitory-first three-state gate (vNext P1/P2).
 
 The gate decides whether the plugin stays silent (BYPASS), only accumulates
 signals locally (WATCH), or emits one short intervention (INTERVENE).  Each
@@ -6,13 +6,15 @@ signal family is a leaky integrate-and-fire neuron from Phase 5; a spike
 resets that neuron, starts its refractory period and globally inhibits the
 other neurons for a step.
 
-P1 wires three neurons: duplicate tool calls, budget pressure, and high
-relevance memory.  No-progress, burn-rate and risk neurons stay for P2.
+P1 wired duplicate tool calls, budget pressure and high-relevance memory.
+P2 adds the burn-rate (explosion) neuron and the high-error-cost risk neuron.
+No-progress stays as a later item.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
@@ -40,6 +42,8 @@ class GateConfig:
     duplicate_tool_window: int = 20
     no_progress_rounds: int = 3
     burn_rate_multiplier: float = 3.0
+    baseline_tokens_per_minute: float = 600.0
+    baseline_tool_calls_per_minute: float = 6.0
     budget_warn_ratio: float = 0.7
     budget_brake_ratio: float = 0.95
 
@@ -56,6 +60,12 @@ class GateConfig:
             raise ValueError("duplicate_tool_window must be >= 1")
         if not 0.0 < self.budget_warn_ratio < self.budget_brake_ratio <= 1.0:
             raise ValueError("budget ratios must satisfy 0 < warn < brake <= 1")
+        if self.burn_rate_multiplier <= 1.0:
+            raise ValueError("burn_rate_multiplier must be greater than 1")
+        if self.baseline_tokens_per_minute <= 0:
+            raise ValueError("baseline_tokens_per_minute must be positive")
+        if self.baseline_tool_calls_per_minute <= 0:
+            raise ValueError("baseline_tool_calls_per_minute must be positive")
 
 
 #: Excitatory currents injected by the signal normalizer.
@@ -63,16 +73,56 @@ DUPLICATE_CURRENT = 0.6
 BUDGET_WARN_CURRENT = 0.3
 BUDGET_BRAKE_CURRENT = 0.8
 MEMORY_CURRENT = 1.0
+RISK_CURRENT = 1.0
 
-NEURON_NAMES = ("duplicate", "budget", "memory")
+NEURON_NAMES = ("duplicate", "budget", "memory", "explosion", "risk")
 
-#: P1 adaptation is fixed by the experience-gate defaults; weights are kept in
-#: one place so later phases can tune them without touching the state machine.
+#: Intervention level per firing neuron (design section 4.2).
 _ACTION_LEVEL = {
     "duplicate": "hint",
     "budget": "constraint",
     "memory": "hint",
+    "explosion": "constraint",
+    "risk": "constraint",
 }
+
+#: Tool/argument markers for high-error-cost operations.  English markers are
+#: matched on word boundaries so "product" does not trigger "prod".
+RISK_TOOL_PATTERNS = (
+    "delete",
+    "remove",
+    "drop",
+    "truncate",
+    "destroy",
+    "erase",
+    "rm -rf",
+    "rm -fr",
+    "reset --hard",
+    "force push",
+    "force-push",
+    "production",
+    "prod",
+    "deploy prod",
+    "alter table",
+)
+RISK_TEXT_MARKERS = ("删除", "清空", "格式化", "下线", "生产库", "生产环境")
+
+
+def is_risky_tool(name: str, args: Any = None) -> bool:
+    """Heuristically detect a high-error-cost tool call.
+
+    Pattern based and deliberately conservative in wording: it flags
+    destructive verbs and production/prod/production targets found in the
+    tool name or its JSON arguments.
+    """
+    text = f"{name} {json.dumps(args, ensure_ascii=False, default=str, sort_keys=True)}"
+    lowered = text.lower()
+    if any(marker in text for marker in RISK_TEXT_MARKERS):
+        return True
+    return any(
+        re.search(rf"(?<![a-z]){re.escape(pattern)}(?![a-z])", lowered)
+        for pattern in RISK_TOOL_PATTERNS
+    )
 
 
 class NeuronGate:
@@ -132,6 +182,49 @@ class NeuronGate:
             return MEMORY_CURRENT
         if score >= 0.35:
             return score
+        return 0.0
+
+    def explosion_current(
+        self,
+        *,
+        tokens_per_minute: float = 0.0,
+        tool_calls_per_minute: float = 0.0,
+        baseline_tokens_per_minute: Optional[float] = None,
+        baseline_tool_calls_per_minute: Optional[float] = None,
+    ) -> float:
+        """Burn-rate signal: how far the recent rate exceeds the baseline.
+
+        Below ``burn_rate_multiplier`` the neuron gets no current.  At the
+        threshold it gets 0.8 (WATCH; a second burst in a row spikes), and at
+        twice the threshold (or above) it gets 1.0 and spikes immediately.
+        """
+        token_baseline = (
+            self.config.baseline_tokens_per_minute
+            if baseline_tokens_per_minute is None
+            else float(baseline_tokens_per_minute)
+        )
+        tool_baseline = (
+            self.config.baseline_tool_calls_per_minute
+            if baseline_tool_calls_per_minute is None
+            else float(baseline_tool_calls_per_minute)
+        )
+        ratios: list[float] = []
+        if token_baseline > 0 and tokens_per_minute > 0:
+            ratios.append(float(tokens_per_minute) / token_baseline)
+        if tool_baseline > 0 and tool_calls_per_minute > 0:
+            ratios.append(float(tool_calls_per_minute) / tool_baseline)
+        if not ratios:
+            return 0.0
+        ratio = max(ratios)
+        if ratio < self.config.burn_rate_multiplier:
+            return 0.0
+        excess = ratio / self.config.burn_rate_multiplier
+        return min(1.0, 0.8 * excess)
+
+    def risk_current(self, *, risky: bool, verified: bool) -> float:
+        """High-error-cost operation without verification spikes at once."""
+        if risky and not verified:
+            return RISK_CURRENT
         return 0.0
 
     # ------------------------------------------------------------ core step
@@ -233,4 +326,8 @@ __all__ = [
     "MEMORY_CURRENT",
     "NEURON_NAMES",
     "NeuronGate",
+    "RISK_CURRENT",
+    "RISK_TEXT_MARKERS",
+    "RISK_TOOL_PATTERNS",
+    "is_risky_tool",
 ]

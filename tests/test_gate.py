@@ -7,6 +7,7 @@ from dsh_neuron.neural.gate import (
     GateConfig,
     GateState,
     NeuronGate,
+    is_risky_tool,
 )
 from dsh_neuron.sidecar import Sidecar
 
@@ -157,6 +158,7 @@ class SidecarGateTests(unittest.TestCase):
                     "max_model_calls": 5,
                     "max_output_tokens": 1000,
                     "max_tool_calls": 20,
+                    "max_duration_seconds": 60,
                 },
             }
         )
@@ -191,6 +193,156 @@ class SidecarGateTests(unittest.TestCase):
         result = self.sidecar.handle({"id": 2, "op": "gate", "key": "k1"})
         self.assertTrue(result["ok"])
         self.assertEqual(result["result"]["gate"]["state"], "bypass")
+
+
+class ExplosionAndRiskTests(unittest.TestCase):
+    def test_is_risky_tool_patterns(self):
+        self.assertTrue(is_risky_tool("delete_file", {"path": "/tmp/x"}))
+        self.assertTrue(is_risky_tool("sql", {"query": "DROP TABLE users"}))
+        self.assertTrue(is_risky_tool("deploy", {"env": "production"}))
+        self.assertTrue(is_risky_tool("清理", {"target": "生产库"}))
+        self.assertFalse(is_risky_tool("read_file", {"path": "README.md"}))
+        self.assertFalse(is_risky_tool("search", {"q": "product launch"}))
+
+    def test_explosion_current_thresholds(self):
+        gate = NeuronGate()
+        self.assertEqual(
+            0.0,
+            gate.explosion_current(tokens_per_minute=100, baseline_tokens_per_minute=100),
+        )
+        self.assertEqual(
+            0.0,
+            gate.explosion_current(tokens_per_minute=299, baseline_tokens_per_minute=100),
+        )
+        self.assertAlmostEqual(
+            0.8,
+            gate.explosion_current(tokens_per_minute=300, baseline_tokens_per_minute=100),
+        )
+        self.assertAlmostEqual(
+            1.0,
+            gate.explosion_current(tokens_per_minute=400, baseline_tokens_per_minute=100),
+        )
+        self.assertEqual(
+            1.0,
+            gate.explosion_current(tool_calls_per_minute=100, baseline_tool_calls_per_minute=1),
+        )
+        self.assertEqual(0.0, gate.explosion_current())
+
+    def test_explosion_spikes_after_burst(self):
+        gate = NeuronGate()
+        self.assertEqual(GateState.WATCH, gate.step({"explosion": 0.8}))
+        self.assertEqual(GateState.INTERVENE, gate.step({"explosion": 0.8}))
+        self.assertEqual(gate.status()["last_intervention"]["reason"], "explosion")
+        self.assertEqual(gate.status()["last_intervention"]["level"], "constraint")
+
+    def test_risk_current_requires_risky_and_unverified(self):
+        gate = NeuronGate()
+        self.assertEqual(0.0, gate.risk_current(risky=True, verified=True))
+        self.assertEqual(0.0, gate.risk_current(risky=False, verified=False))
+        self.assertEqual(1.0, gate.risk_current(risky=True, verified=False))
+
+    def test_risk_spikes_immediately(self):
+        gate = NeuronGate()
+        self.assertEqual(GateState.INTERVENE, gate.step({"risk": 1.0}))
+        self.assertEqual(gate.status()["last_intervention"]["reason"], "risk")
+        self.assertEqual(gate.status()["last_intervention"]["level"], "constraint")
+
+
+class SidecarExplosionRiskTests(unittest.TestCase):
+    def setUp(self):
+        self.engine = SQLiteMemoryEngine(":memory:")
+        self.sidecar = Sidecar(memory=self.engine)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def test_risky_tool_without_verification_intervenes(self):
+        self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "清理测试数据"}
+        )
+        result = self.sidecar.handle(
+            {
+                "id": 2,
+                "op": "record",
+                "key": "k1",
+                "kind": "tool_call",
+                "tool": "delete_file",
+                "args": {"path": "/tmp/demo"},
+            }
+        )
+        gate = result["result"]["gate"]
+        self.assertEqual(gate["state"], "intervene")
+        self.assertEqual(gate["last_intervention"]["reason"], "risk")
+        self.assertEqual(gate["last_intervention"]["level"], "constraint")
+
+    def test_risky_tool_after_verification_is_not_risk(self):
+        self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "清理测试数据"}
+        )
+        self.sidecar.handle(
+            {
+                "id": 2,
+                "op": "verification",
+                "key": "k1",
+                "total_key_steps": 1,
+                "verified_key_steps": 1,
+            }
+        )
+        result = self.sidecar.handle(
+            {
+                "id": 3,
+                "op": "record",
+                "key": "k1",
+                "kind": "tool_call",
+                "tool": "delete_file",
+                "args": {"path": "/tmp/demo"},
+            }
+        )
+        gate = result["result"]["gate"]
+        self.assertIsNone(gate["last_intervention"])
+
+    def test_safe_tool_does_not_trigger_risk(self):
+        self.sidecar.handle(
+            {"id": 1, "op": "start", "key": "k1", "task": "整理项目文档"}
+        )
+        result = self.sidecar.handle(
+            {
+                "id": 2,
+                "op": "record",
+                "key": "k1",
+                "kind": "tool_call",
+                "tool": "read_file",
+                "args": {"path": "README.md"},
+            }
+        )
+        self.assertIsNone(result["result"]["gate"]["last_intervention"])
+
+    def test_burn_rate_intervenes(self):
+        self.sidecar.handle(
+            {
+                "id": 1,
+                "op": "start",
+                "key": "k1",
+                "task": "分析日志",
+                "user_limits": {
+                    "max_output_tokens": 1000,
+                    "max_duration_seconds": 600,
+                },
+            }
+        )
+        result = self.sidecar.handle(
+            {
+                "id": 2,
+                "op": "record",
+                "key": "k1",
+                "kind": "model_call",
+                "tokens": 400,
+            }
+        )
+        gate = result["result"]["gate"]
+        self.assertEqual(gate["state"], "intervene")
+        self.assertEqual(gate["last_intervention"]["reason"], "explosion")
+        self.assertEqual(gate["last_intervention"]["level"], "constraint")
 
 
 if __name__ == "__main__":

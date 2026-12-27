@@ -75,6 +75,7 @@
 
 ## 变更记录
 
+- 2026-12-27：**vNext P2（部分）：爆炸与风险神经元。** `dsh_neuron/neural/gate.py` 神经元扩到 5 个，新增 `explosion`（token/工具调用速率超过基线倍数）与 `risk`（高风险工具且无验证证据），并新增 `explosion_current()`、`risk_current()`、`is_risky_tool()` 与基线配置；`sidecar.py` 按会话累计速率（最小 60 秒窗口，基线优先取预算）并在 `record` 时检测高风险操作与验证状态。`tests/test_gate.py` 新增 9 个用例。基于用户提交 `a0e9a45`（P0 召回计分修订）继续。Python 测试 294 个通过。说明见 `docs/vnext-p2-neurons.md`。
 - 2026-12-26：**vNext P1：三态门控骨架。** 新增 `dsh_neuron/neural/gate.py`（`GateConfig` / `GateState` / `NeuronGate`），复用 `LIFNeuron` 接入 duplicate、budget、memory 三个神经元，带不应期与放电后全局抑制；`sidecar.py` 每个会话维护一个门控，`start` 时用记忆相关度驱动门控且只有 INTERVENE 才返回 `memory_hints`，`record` 时喂入重复与预算信号，`status` 与新增 `gate` op 返回门控状态。新增 `tests/test_gate.py`（13 个用例）。Python 测试 284 个通过。说明见 `docs/vnext-p1-gate.md`。
 - 2026-12-26：**vNext P0：Memory v2。** 新增 `dsh_neuron/memory/tokenize.py`（中文概念词表最长匹配 + CJK 二元组回退 + 拉丁词拆分 + 停用词）；`MemoryRecord` 增加 problem/root_cause/fix/evidence/outcome/entities/last_used_at/use_count/stale 字段，`record_from_session()` 改为结论优先摘要；`sqlite_store.py` 增加 `meta` 列自动迁移、加权计分 + IDF + 阈值、`search_scored()`、`touch()`、`stale` 过滤；`sidecar._memory_hints()` 只在分数 ≥ 0.55 时注入且总长 ≤ 300 字符。新增 `tests/test_memory_v2.py`（18 个用例）。Python 测试 271 个通过；两个 JS 集成测试通过；嵌入副本已同步。设计文档存为 `docs/vnext-architecture.md`，说明见 `docs/vnext-p0-memory.md`。
 - 2026-12-26：**审计待办 3、4 完成。** `dsh_plugin/lib/index.js`：`agent/pre-step` 异常在

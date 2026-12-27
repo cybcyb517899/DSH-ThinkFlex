@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from typing import Any, Mapping, Optional
 
 from . import __version__
@@ -25,7 +26,12 @@ from .hypotheses import HypothesisLedger
 from .memory import SQLiteMemoryEngine
 from .memory.privacy import redact_secrets
 from .memory.task_store import TaskSessionStore
-from .neural.gate import DUPLICATE_CURRENT, NeuronGate
+from .neural.gate import (
+    DUPLICATE_CURRENT,
+    RISK_CURRENT,
+    NeuronGate,
+    is_risky_tool,
+)
 from .self_improvement import check_paths, find_repo_root, load_grant
 
 SIDECAR_PROTOCOL_VERSION = 1
@@ -53,6 +59,7 @@ class Sidecar:
         self.task_store = task_store or TaskSessionStore()
         self.memory_persisted: set[str] = set()
         self.gates: dict[str, NeuronGate] = {}
+        self._rate_marks: dict[str, dict[str, float]] = {}
 
     # ------------------------------------------------------------------ helpers
     def _gate(self, key: str) -> NeuronGate:
@@ -76,6 +83,65 @@ class Sidecar:
         ratios = [used / maximum for used, maximum in pairs if maximum and maximum > 0]
         return max(ratios) if ratios else None
 
+    @staticmethod
+    def _has_verification(session: Any) -> bool:
+        verification = getattr(session, "verification", None)
+        if verification is not None and getattr(verification, "attempted", False):
+            return True
+        state = getattr(session, "state", None)
+        status = getattr(state, "verification_status", None)
+        value = getattr(status, "value", status)
+        return value not in (None, "", "unverified", "unknown")
+
+    def _rate_signals(self, key: str, session: Any) -> dict[str, float]:
+        """Cumulative tokens and tool calls per minute since session start.
+
+        A one-minute minimum window keeps a single burst from being divided
+        by a near-zero interval (one call right after start would otherwise
+        look like tens of thousands of calls per minute).
+        """
+        budget = getattr(session, "budget", None)
+        if budget is None:
+            return {}
+        tokens = float(getattr(budget, "consumed_tokens", 0) or 0)
+        tools = float(getattr(budget, "consumed_tool_calls", 0) or 0)
+        now = time.monotonic()
+        mark = self._rate_marks.get(key)
+        if mark is None:
+            self._rate_marks[key] = {"start_t": now, "tokens": tokens, "tools": tools}
+            return {}
+        elapsed = max(now - float(mark.get("start_t", now)), 1e-3)
+        tokens_delta = max(0.0, tokens - float(mark.get("tokens", 0.0)))
+        tools_delta = max(0.0, tools - float(mark.get("tools", 0.0)))
+        window = max(elapsed, 60.0)
+        return {
+            "tokens_per_minute": tokens_delta / window * 60.0,
+            "tool_calls_per_minute": tools_delta / window * 60.0,
+        }
+
+    @staticmethod
+    def _burn_baselines(session: Any, gate: NeuronGate) -> dict[str, Optional[float]]:
+        budget = getattr(session, "budget", None)
+        tokens = None
+        tools = None
+        if budget is not None:
+            duration = float(getattr(budget, "max_duration_seconds", 0.0) or 0.0)
+            if duration > 0:
+                max_tokens = float(getattr(budget, "max_output_tokens", 0) or 0)
+                max_tools = float(getattr(budget, "max_tool_calls", 0) or 0)
+                if max_tokens > 0:
+                    tokens = max_tokens / duration * 60.0
+                if max_tools > 0:
+                    tools = max_tools / duration * 60.0
+        return {
+            "baseline_tokens_per_minute": tokens
+            if tokens is not None
+            else gate.config.baseline_tokens_per_minute,
+            "baseline_tool_calls_per_minute": tools
+            if tools is not None
+            else gate.config.baseline_tool_calls_per_minute,
+        }
+
     def _note_gate(
         self,
         key: str,
@@ -92,6 +158,26 @@ class Sidecar:
             duplicate = gate.track_tool_call(tool, args)
             signals["duplicate"] = DUPLICATE_CURRENT if duplicate else 0.0
             detail["duplicate"] = duplicate
+            risky = is_risky_tool(tool, args)
+            verified = self._has_verification(session)
+            signals["risk"] = gate.risk_current(risky=risky, verified=verified)
+            detail["risky_tool"] = risky
+            detail["verified"] = verified
+        rates = self._rate_signals(key, session)
+        if rates:
+            baselines = self._burn_baselines(session, gate)
+            signals["explosion"] = gate.explosion_current(
+                tokens_per_minute=rates.get("tokens_per_minute", 0.0),
+                tool_calls_per_minute=rates.get("tool_calls_per_minute", 0.0),
+                baseline_tokens_per_minute=baselines["baseline_tokens_per_minute"],
+                baseline_tool_calls_per_minute=baselines["baseline_tool_calls_per_minute"],
+            )
+            detail.update(
+                {
+                    "tokens_per_minute": round(rates.get("tokens_per_minute", 0.0), 3),
+                    "tool_calls_per_minute": round(rates.get("tool_calls_per_minute", 0.0), 3),
+                }
+            )
         ratio = self._budget_ratio(session)
         if ratio is not None:
             signals["budget"] = gate.budget_current(ratio)
@@ -205,6 +291,7 @@ class Sidecar:
         )
         gate = NeuronGate()
         self.gates[key] = gate
+        self._rate_marks[key] = {"start_t": time.monotonic(), "tokens": 0.0, "tools": 0.0}
         result["memory_hints"] = []
         if request.get("memory", True):
             from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
