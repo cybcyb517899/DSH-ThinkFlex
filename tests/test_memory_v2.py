@@ -50,6 +50,18 @@ class TokenizeTests(unittest.TestCase):
         self.assertIn("session", terms)
         self.assertIn("timeout", terms)
 
+    def test_generic_concept_groups_bridge_colloquial_terms(self):
+        # 2026-12-29 补的 4 组通用概念：口语说法与术语说法同一概念。
+        self.assertIn("垃圾回收", concepts_in("垃圾回收停太久"))
+        self.assertIn("垃圾回收", concepts_in("内存回收那一下拖的"))
+        self.assertIn("垃圾回收", concepts_in("Full GC 停顿"))
+        self.assertIn("分页", concepts_in("往下翻页又看到重复的"))
+        self.assertIn("分页", concepts_in("游标分页怎么改"))
+        self.assertIn("密码哈希", concepts_in("密码存的散列值"))
+        self.assertIn("密码哈希", concepts_in("bcrypt 加盐存储"))
+        self.assertIn("限流", concepts_in("入口怎么限流"))
+        self.assertIn("限流", concepts_in("网关加令牌桶"))
+
     def test_empty_input(self):
         self.assertEqual(tokenize(""), [])
         self.assertEqual(concepts_in(""), frozenset())
@@ -118,6 +130,19 @@ class ChineseRecallTests(unittest.TestCase):
             "消息越积越多，消费者还老是重新分配分区，是怎么回事", min_score=0.0
         )
         self.assertEqual(scored[0][0].record_id, "kafka-1")
+
+    def test_colloquial_gc_query_recalls_gc_record(self):
+        # 记录写术语（Full GC），问句说口语（垃圾回收），靠概念组互通。
+        self.engine.store(
+            MemoryRecord(
+                record_id="gc-1",
+                task_id="gc-1",
+                kind="episode",
+                summary="问题：老年代碎片累积触发 Full GC 停顿两秒。修复：切换 G1 收集器。",
+            )
+        )
+        hits = self.engine.search("服务一顿一顿的，垃圾回收停得越来越久")
+        self.assertIn("gc-1", [record.record_id for record in hits])
 
     def test_stale_records_are_not_recalled(self):
         stale = payment_record("payment-stale")

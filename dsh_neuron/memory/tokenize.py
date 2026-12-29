@@ -67,6 +67,26 @@ CONCEPT_ALIASES: dict[str, tuple[str, ...]] = {
     "配置": ("配置", "设置", "config", "configuration", "settings"),
     "日志": ("日志", "log", "logs"),
     "内存": ("内存", "memory", "oom", "泄漏", "泄露", "leak"),
+    # 通用技术概念组（2026-12-29 补）：口语说法与记录里的术语互通，
+    # 如问句说“垃圾回收/翻页/散列/限流”、记录写 GC/分页/加盐/令牌桶。
+    "垃圾回收": (
+        "垃圾回收",
+        "内存回收",
+        "gc",
+        "full gc",
+        "garbage collection",
+    ),
+    "分页": ("分页", "翻页", "游标分页", "offset分页", "pagination"),
+    "密码哈希": (
+        "密码哈希",
+        "散列",
+        "哈希",
+        "加盐",
+        "bcrypt",
+        "md5",
+        "彩虹表",
+    ),
+    "限流": ("限流", "令牌桶", "rate limit", "rate limiting", "throttling"),
     "版本": ("版本", "version", "release"),
     "部署": ("部署", "上线", "发布", "deploy", "deployment"),
     "编译": ("编译", "构建", "compile", "build"),
