@@ -21,11 +21,19 @@ from .models import (
     UnsafeExperiment,
 )
 from .planner import ResearchPlanner
+from .reflection import (
+    ReflectionConfig,
+    ReflectionEntry,
+    ReflectionItem,
+    detect_triggers,
+)
 from .service import AutonomyEngine
+from .store import AutonomyStore
 
 __all__ = [
     "AutonomyBudget",
     "AutonomyEngine",
+    "AutonomyStore",
     "EXPERIMENT_NAME",
     "default_registry",
     "phase5_neural_probe",
@@ -39,6 +47,10 @@ __all__ = [
     "GapContext",
     "KnowledgeGap",
     "KnowledgeGapDetector",
+    "ReflectionConfig",
+    "ReflectionEntry",
+    "ReflectionItem",
+    "detect_triggers",
     "ResearchPlan",
     "ResearchPlanner",
     "SelfEvaluation",

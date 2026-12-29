@@ -42,12 +42,20 @@
 
 1. **记忆链闭合**：JS 捕获 `text-delta` 最终答复，turn-stopping 自动 `complete(conclusion=...)` 落盘（`autoPersistMemory` 默认开，steer 续跑时不落）；`final_conclusion` 进快照与结论优先记忆记录。集成测试验证结论可被 `neuron_memory search` 召回。
 2. **验证链闭合**：sidecar 在真实工具派发后派生 `verification.attempted=True`（当前调用按先前状态判定，后续调用受益）；风险神经元不再恒按未验证判定。295 Python + JS 集成 + fail-closed 全过。
+3. **autonomy 持久化闭合（2026-12-29）**：gaps/plans/approvals/results/evaluations/预算已消耗计数/audit 入记忆同库新表 `autonomy_state`/`autonomy_audit`，状态变更即写穿，sidecar 默认接线（silent 同样生效，不靠模型调工具），启动恢复未完成 plan；损坏行跳过、库打不开回退内存并在 status 暴露 `persistence_error`。预算上限取配置、已消耗取盘上，重启不能回满硬预算。304 Python（新增 7 个持久化测试：跨实例/跨进程恢复、损坏不崩、并发写不丢、sidecar 默认接线）+ JS 集成 + fail-closed 全过。
+4. **证据独立性宿主派生（2026-12-29）**：模型面工具 schema 移除 `independent`/`independence` 字段；sidecar 对 evidence/credibility/hypothesis/counterexample/case 候选一律用 `derive_independence` 派生——依据只有宿主记录的真实工具派发（证据点名该工具最强）、本地产物 provenance、外部 web 来源；`model_claim` 永不独立。模型自报只记为 `declared_independent`（未验证声明）；无依据的 `independent_verification` 标签降级为 tool_result/model_claim，`verified` 状态降级为 unverified；confidence 的 independent_verified 要求 independent 为真，不再只看 kind/status。内部 Python API 仍是宿主可信面（宿主构造可显式 independent=True），但所有默认值翻为 False，旧快照/旧调用不崩。边界：provenance 派生是启发式，挡裸自证，不证明产物真实存在；direct/reproducible 仍为声明字段。317 Python（新增 13 个独立性测试）+ JS 集成（顺带修复测试隔离：autonomy 预算持久化后 JS 测试改用临时 HOME）+ fail-closed 全过。
+
+5. **实验子进程隔离（2026-12-29）**：新增 `autonomy/isolation.py`——command 规格走 `Popen`（payload JSON stdin / 结果 JSON stdout），callable 走 fork 子进程（闭包兼容），内置 probe 改 command 优先、callable 兜底。子进程隔离临时工作目录（兼 HOME/TMPDIR）、环境变量白名单清理（不带密钥）、CPU/文件大小/fd rlimit、硬超时杀进程组、输出双端大小上限；`sys.addaudithook` 写守卫拦截沙箱外写/删/改名、子进程派生与网络连接（规格显式 `allow_network` 除外），拦截尝试记录进结果 `write_attempts` 与 audit。`read_only` 降为宿主声明，`read_only_verified` 由宿主按实际隔离派生（子进程+写守卫生效才为真）；子进程不可用（无 fork/无法 spawn/宿主禁用）默认 fail-safe 记录失败不执行，宿主显式 opt-in 才降级同进程且标记 `isolation="none"`、未验证，status 暴露 `experiment_isolation`。边界明说：这是进程隔离+audit hook，不是 OS 沙箱——原生代码可绕 hook、沙箱外读不拦、无内存 rlimit。旧规格（位置 runner）与旧结果记录兼容。331 Python（新增 14 个隔离测试：超时终止、崩溃不拖主进程、写隔离外被拦且记录、输出截断、env 清理、fail-safe 与 opt-in 标记、旧格式）+ JS 集成 + fail-closed 全过。
+
+6. **自动反思触发（2026-12-29）**：新增 `autonomy/reflection.py`——触发只读已有信号（stop_reason 失败/预算中止/无进展、tool_failed、安全违规、证据冲突、低置信且高投入、风险/爆炸放电、重复调用/重试、未验证即完成、记忆召回近邻接近/差一点注入），不发明新信号，干净便宜任务零触发。异常在 complete/decide/tool_failed 边界入队，队列与候选条目、日 token 账本落 autonomy 同库新 kind（`reflection`/`reflection_entry`/`reflection_budget`），跨重启恢复；下个任务 start 边界处理（§17 规矩：无后台进程、WATCH 零常驻），silent 默认生效、不靠模型调工具，JS 以「未验证候选」标注注入（`autoReflection` 可关，关时 sidecar 不消费队列）。预算三重上限：每边界至多 2 条、每边界 300 估算 token、每日 1200 估算 token（账本持久化，重启不回满，耗尽队列留待处理不借支）；同指纹 pending 去重、处理后 24h 冷却。反思产物是候选意见（错误归因+方法修正候选，`verified=False`/`independent=False`），不写记忆为事实、不计独立证据。边界明说：反思是确定性模板归因、无模型调用，质量上限在此；token 为字符估算非真实计费。344 Python（新增 13 个反思测试：触发命中/不命中、跨重启、预算耗尽停、去重冷却、旧库兼容、损坏行、sidecar 全链）+ JS 集成 + fail-closed 全过。
+
+**审计清单至此全清**（P0×2、P1×2、P2 全部落地；真实 DSH harness 验证与真实模型 A–H 复测仍是独立未清项，不在本清单内）。
 
 ## 建议顺序
 
-1. turn-stopping 自动 complete+persist（记忆链闭合）
-2. 验证状态自动派生（风险/decide 链闭合）
-3. autonomy SQLite 持久化
-4. independent 宿主派生
-5. 实验子进程隔离
-6. 反思触发器
+1. turn-stopping 自动 complete+persist（记忆链闭合）✅
+2. 验证状态自动派生（风险/decide 链闭合）✅
+3. autonomy SQLite 持久化 ✅
+4. independent 宿主派生 ✅
+5. 实验子进程隔离 ✅
+6. 反思触发器 ✅

@@ -10,7 +10,7 @@ class ConfidenceTests(unittest.TestCase):
 
     def strong_evidence(self, count=3, reliability=1.0):
         return [
-            EvidenceItem(source=f"source-{index}", claim=f"claim-{index}", reliability=reliability)
+            EvidenceItem(source=f"source-{index}", claim=f"claim-{index}", reliability=reliability, independent=True)
             for index in range(count)
         ]
 
@@ -66,8 +66,8 @@ class ConfidenceTests(unittest.TestCase):
 
     def test_duplicate_sources_count_once(self):
         evidence = [
-            EvidenceItem("same", "a", reliability=1.0),
-            EvidenceItem("same", "b", reliability=1.0),
+            EvidenceItem("same", "a", reliability=1.0, independent=True),
+            EvidenceItem("same", "b", reliability=1.0, independent=True),
         ]
         assessment = self.evaluator.evaluate(evidence)
         self.assertAlmostEqual(assessment.evidence_coverage, 1 / 3)

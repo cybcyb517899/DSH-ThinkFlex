@@ -4,6 +4,12 @@
  * plugin and real sidecar, then closes the bridge to simulate a dead sidecar.
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+// Hermetic state: autonomy budget/memory now persist across sidecar
+// restarts, so tests must not share the real ~/.dsh-neuron store.
+process.env.HOME = mkdtempSync(join(tmpdir(), 'thinkflex-test-home-'))
 import { apply } from '../lib/index.js'
 
 const tools = new Map()

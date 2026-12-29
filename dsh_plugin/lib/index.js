@@ -69,6 +69,11 @@ export const Config = Schema.object({
   // persist the final assistant text as the task conclusion without
   // requiring the model to call neuron_complete.
   autoPersistMemory: Schema.boolean().default(true),
+  // Automatic reflection triggers (audit P2): anomalous task outcomes
+  // queue a candidate reflection in the sidecar; at the next task start
+  // a bounded number are surfaced here as unverified candidates.  No
+  // background process, no extra model call.
+  autoReflection: Schema.boolean().default(true),
 })
 
 const CORE_TOOLS = new Set([
@@ -332,6 +337,7 @@ export function apply(ctx, rawConfig) {
     assertSessionCapacity(key)
     const result = await bridge.start(key, task, {
       user_preferences: startDefaults(),
+      reflection: config.autoReflection !== false,
     })
     activeControlledAgents.add(key)
     return result
@@ -339,15 +345,34 @@ export function apply(ctx, rawConfig) {
 
   const injectMemoryHints = (payload, result) => {
     const hints = Array.isArray(result?.memory_hints) ? result.memory_hints : []
-    if (!hints.length) return
-    const lines = hints
-      .map((hint) => `- [${hint.kind}] ${hint.summary}`)
+    if (hints.length) {
+      const lines = hints
+        .map((hint) => `- [${hint.kind}] ${hint.summary}`)
+        .join('\n')
+      payload.agent.steer(createUserMessage({
+        content: [{
+          type: 'text',
+          text: 'Relevant prior task memory (advisory, may be stale or wrong; verify before relying on it):\n'
+            + lines,
+        }],
+        source: { kind: 'user' },
+      }))
+    }
+    // Candidate reflections from earlier anomalous tasks (audit P2).
+    // Unverified by construction: never treat as fact or evidence.
+    if (config.autoReflection === false) return
+    const reflections = Array.isArray(result?.reflection_hints)
+      ? result.reflection_hints
+      : []
+    if (!reflections.length) return
+    const lines = reflections
+      .map((hint) => `- ${hint.summary}`)
       .join('\n')
     payload.agent.steer(createUserMessage({
       content: [{
         type: 'text',
-        text: 'Relevant prior task memory (advisory, may be stale or wrong; verify before relying on it):\n'
-          + lines,
+        text: 'Candidate reflections from earlier tasks (unverified hypotheses, '
+          + 'not facts or evidence; verify before relying on them):\n' + lines,
       }],
       source: { kind: 'user' },
     }))
@@ -525,7 +550,8 @@ export function apply(ctx, rawConfig) {
     description: 'Set the evidence list used for heuristic confidence. '
       + 'Reliability is 0..1 and is only a claim; kind/source_id/acquisition/verification_status '
       + 'record provenance. Use kind="model_claim" for model assertions, "tool_result" for tool '
-      + 'outputs, and "independent_verification" only when an independent check was performed.',
+      + 'outputs. Independence is derived host-side from tool dispatch/provenance, '
+      + 'never from a declared flag; an unverified "independent_verification" label is downgraded.',
     parameters: {
       items: {
         type: 'array',
@@ -537,7 +563,6 @@ export function apply(ctx, rawConfig) {
             source: { type: 'string', required: true },
             claim: { type: 'string', required: true },
             reliability: { type: 'number' },
-            independent: { type: 'boolean' },
             kind: {
               type: 'string',
               enum: ['model_claim', 'tool_result', 'independent_verification'],
@@ -579,7 +604,8 @@ export function apply(ctx, rawConfig) {
   registerTool(tool({
     name: 'neuron_hypothesis',
     description: 'Track a structured hypothesis, its evidence and counterexamples. '
-      + 'A counterexample only refutes when it is independent, direct and reproducible; '
+      + 'A counterexample only refutes when host-derived independence (external source '
+      + 'provenance), direct and reproducible all hold; '
       + 'the tool then returns a revision suggestion. Use this for hypothesis conflict '
       + 'detection and revision tracking instead of free-text claims.',
     parameters: {
@@ -594,7 +620,6 @@ export function apply(ctx, rawConfig) {
       source: { type: 'string', description: 'Evidence/counterexample source.' },
       reliability: { type: 'number', description: 'Source reliability, 0..1.' },
       direction: { type: 'string', enum: ['support', 'against'] },
-      independent: { type: 'boolean' },
       direct: { type: 'boolean' },
       reproducible: { type: 'boolean' },
       alternative: { type: 'string', description: 'Alternative mechanism for a revision suggestion.' },
@@ -614,7 +639,6 @@ export function apply(ctx, rawConfig) {
             stance: { type: 'string', enum: ['support', 'against', 'unknown'] },
             kind: { type: 'string' },
             acquisition: { type: 'string' },
-            independent: { type: 'boolean' },
             verification_status: { type: 'string' },
           },
         },
@@ -631,7 +655,7 @@ export function apply(ctx, rawConfig) {
   registerTool(tool({
     name: 'neuron_credibility',
     description: 'Triage the credibility of one evidence source from its provenance '
-      + '(kind, acquisition, independence, verification status, local artifact or '
+      + '(kind, acquisition, verification status, local artifact or '
       + 'recognized host). Returns score, label and reasons; this is an audit aid, '
       + 'not a substitute for reading the source.',
     parameters: {
@@ -640,8 +664,6 @@ export function apply(ctx, rawConfig) {
         type: 'string',
         enum: ['model_claim', 'tool_result', 'independent_verification', 'human'],
       },
-      independence: { type: 'boolean', description: 'Alias for independent.' },
-      independent: { type: 'boolean' },
       acquisition: { type: 'string', description: 'e.g. local_python_numpy, tool, web.' },
       verification_status: {
         type: 'string',
@@ -649,11 +671,7 @@ export function apply(ctx, rawConfig) {
       },
     },
     async run(args) {
-      const payload = { ...args }
-      if (payload.independence !== undefined && payload.independent === undefined) {
-        payload.independent = payload.independence
-      }
-      return cleanJson(await bridge.request({ op: 'source_credibility', ...payload }))
+      return cleanJson(await bridge.request({ op: 'source_credibility', ...args }))
     },
   }))
 
@@ -678,7 +696,6 @@ export function apply(ctx, rawConfig) {
             stance: { type: 'string', enum: ['support', 'against', 'unknown'] },
             kind: { type: 'string' },
             acquisition: { type: 'string' },
-            independent: { type: 'boolean' },
             verification_status: { type: 'string' },
           },
         },

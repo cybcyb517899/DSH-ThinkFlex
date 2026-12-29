@@ -15,7 +15,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
-from .credibility import assess_source_credibility
+from .credibility import assess_source_credibility, derive_independence
 
 
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
@@ -98,10 +98,18 @@ def rank_cases(
             min(1.0, weighted / (2.0 * len(query_tokens))) if query_tokens else 0.0
         )
 
+        # Candidates are model-supplied: declared independence is recorded
+        # in reasons, the scored value is host-derived from provenance.
+        derived_independent, independence_basis = derive_independence(
+            kind=str(candidate.get("kind") or "tool_result"),
+            acquisition=str(candidate.get("acquisition") or "unknown"),
+            source=source,
+            source_id=str(candidate.get("source_id") or ""),
+        )
         cred = assess_source_credibility(
             source=source,
             kind=str(candidate.get("kind") or "tool_result"),
-            independent=bool(candidate.get("independent", True)),
+            independent=derived_independent,
             acquisition=str(candidate.get("acquisition") or "unknown"),
             verification_status=str(
                 candidate.get("verification_status") or "unknown"
@@ -111,6 +119,7 @@ def rank_cases(
         reasons = [
             f"relevance={relevance:.2f}",
             f"credibility={cred.score:.2f} ({cred.label})",
+            f"independence={independence_basis}",
         ]
         if stance != "unknown":
             reasons.append(f"stance={stance}")
@@ -122,7 +131,7 @@ def rank_cases(
                 stance=stance,
                 kind=str(candidate.get("kind") or "tool_result"),
                 acquisition=str(candidate.get("acquisition") or "unknown"),
-                independent=bool(candidate.get("independent", True)),
+                independent=derived_independent,
                 direct=bool(candidate.get("direct", False)),
                 reproducible=bool(candidate.get("reproducible", False)),
                 alternative=str(candidate.get("alternative") or ""),

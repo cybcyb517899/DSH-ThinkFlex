@@ -72,11 +72,64 @@ def _host_score(source: str) -> tuple[float, str]:
     return -0.04, f"unrecognized web host {host}"
 
 
+_TOOL_ACQUISITIONS = {"tool", "local_python", "local_python_numpy", "web", "external", "retrieval"}
+
+
+def derive_independence(
+    *,
+    kind: str = "model_claim",
+    acquisition: str = "unknown",
+    source: str = "unknown",
+    source_id: str = "",
+    host_tool_dispatch: bool = False,
+    dispatched_tools: Any = (),
+) -> tuple[bool, str]:
+    """Derive evidence independence host-side; never trust a declared flag.
+
+    Independence is granted only on a host-observable basis: a real tool
+    dispatch recorded by the host (strongest, especially when the evidence
+    names that tool), or external provenance the model cannot be the author
+    of (a local artifact produced by a local run, or a web source).  A model
+    assertion is never independent of itself.  Provenance-based grants are a
+    heuristic, not proof the artifact exists; they only stop bare
+    self-certification (``independent=true`` on a model claim).
+    """
+    kind = str(kind or "model_claim").lower()
+    acquisition = str(acquisition or "unknown").lower()
+    source = str(source or "unknown")
+    if kind == "model_claim":
+        return False, "model_claim_not_independent"
+    tools = {str(tool) for tool in (dispatched_tools or ()) if str(tool)}
+    if kind in {"tool_result", "independent_verification"} and (
+        source_id in tools or source in tools
+    ):
+        return True, "host_tool_dispatch_named"
+    if (
+        host_tool_dispatch
+        and kind in {"tool_result", "independent_verification"}
+        and acquisition in _TOOL_ACQUISITIONS
+    ):
+        return True, "host_observed_tool_dispatch"
+    if kind in {"tool_result", "independent_verification"} and acquisition in {
+        "local_python",
+        "local_python_numpy",
+    } and source.startswith(("results/", "scripts/", "local:")):
+        return True, "local_artifact_provenance"
+    if kind in {"tool_result", "independent_verification"} and acquisition == "web":
+        try:
+            host = urlparse(source).netloc
+        except ValueError:
+            host = ""
+        if host:
+            return True, "external_web_source"
+    return False, "no_host_basis"
+
+
 def assess_source_credibility(
     *,
     source: str = "unknown",
     kind: str = "model_claim",
-    independent: bool = True,
+    independent: bool = False,
     acquisition: str = "unknown",
     verification_status: str = "unknown",
 ) -> SourceCredibility:
@@ -135,7 +188,7 @@ def assess_evidence_item(item: Any) -> SourceCredibility:
     return assess_source_credibility(
         source=str(get("source", "unknown") or "unknown"),
         kind=str(get("kind", "model_claim") or "model_claim"),
-        independent=bool(get("independent", True)),
+        independent=bool(get("independent", False)),
         acquisition=str(get("acquisition", "unknown") or "unknown"),
         verification_status=str(get("verification_status", "unknown") or "unknown"),
     )

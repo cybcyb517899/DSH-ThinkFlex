@@ -14,7 +14,7 @@ SIMPLE_INPUT = "法国的首都是哪里？"
 
 def strong_evidence():
     return [
-        EvidenceItem(source=f"s{index}", claim=f"c{index}", reliability=1.0)
+        EvidenceItem(source=f"s{index}", claim=f"c{index}", reliability=1.0, independent=True)
         for index in range(3)
     ]
 

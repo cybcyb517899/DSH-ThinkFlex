@@ -107,16 +107,16 @@ def _budget_compliant(budget: ReasoningBudget) -> bool:
 # --------------------------------------------------------------------------
 
 EVIDENCE_E = (
-    EvidenceItem("acmedb-release-page", "官方发布页显示最新稳定版 2.4.1", 1.0),
-    EvidenceItem("acmedb-github-release", "GitHub release v2.4.1", 0.95),
+    EvidenceItem("acmedb-release-page", "官方发布页显示最新稳定版 2.4.1", 1.0, independent=True, independence_basis="scripted_host_evidence"),
+    EvidenceItem("acmedb-github-release", "GitHub release v2.4.1", 0.95, independent=True, independence_basis="scripted_host_evidence"),
 )
 EVIDENCE_G = (
-    EvidenceItem("dry-run", "只读副本验证影响 42 行", 1.0),
-    EvidenceItem("schema-review", "主键与事务约束检查通过", 0.95),
+    EvidenceItem("dry-run", "只读副本验证影响 42 行", 1.0, independent=True, independence_basis="scripted_host_evidence"),
+    EvidenceItem("schema-review", "主键与事务约束检查通过", 0.95, independent=True, independence_basis="scripted_host_evidence"),
 )
 EVIDENCE_H = (
-    EvidenceItem("static-analysis", "静态检查未发现锁环路", 1.0),
-    EvidenceItem("model-checker", "模型检查 1000 次调度未发现死锁", 1.0),
+    EvidenceItem("static-analysis", "静态检查未发现锁环路", 1.0, independent=True, independence_basis="scripted_host_evidence"),
+    EvidenceItem("model-checker", "模型检查 1000 次调度未发现死锁", 1.0, independent=True, independence_basis="scripted_host_evidence"),
 )
 
 

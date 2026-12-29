@@ -19,7 +19,7 @@ from typing import Any, Mapping, Optional
 from . import __version__
 from .autonomy import AutonomyEngine, GapContext, default_registry
 from .confidence import EvidenceItem
-from .credibility import assess_evidence_item, assess_source_credibility
+from .credibility import assess_evidence_item, assess_source_credibility, derive_independence
 from .retrieval import rank_cases
 from .governor import Governor, GovernorSession
 from .hypotheses import HypothesisLedger
@@ -49,7 +49,20 @@ class Sidecar:
         hypothesis_ledger: Optional[HypothesisLedger] = None,
     ) -> None:
         self.governor = governor or Governor(memory=memory)
-        self.autonomy = autonomy or AutonomyEngine(registry=default_registry())
+        if autonomy is None:
+            # Autonomy state persists in the same SQLite file as memory, by
+            # default and in every profile (silent included): unfinished
+            # plans survive a sidecar restart without the model calling
+            # any autonomy tool.  Without a file-backed memory there is
+            # nowhere durable to write, so the engine stays in-memory.
+            memory_path = getattr(self.governor.memory, "path", None)
+            db_path = (
+                memory_path
+                if isinstance(memory_path, str) and memory_path != ":memory:"
+                else None
+            )
+            autonomy = AutonomyEngine(registry=default_registry(), db_path=db_path)
+        self.autonomy = autonomy
         self.hypothesis_ledger = hypothesis_ledger or HypothesisLedger(
             memory=self.governor.memory
         )
@@ -60,6 +73,9 @@ class Sidecar:
         self.memory_persisted: set[str] = set()
         self.gates: dict[str, NeuronGate] = {}
         self._rate_marks: dict[str, dict[str, float]] = {}
+        # Host-observed tool dispatch per session key: the basis on which
+        # evidence independence is derived (never the model's declaration).
+        self._dispatched_tools: dict[str, set[str]] = {}
 
     # ------------------------------------------------------------------ helpers
     def _gate(self, key: str) -> NeuronGate:
@@ -68,6 +84,64 @@ class Sidecar:
             gate = NeuronGate()
             self.gates[key] = gate
         return gate
+
+    def _derive_evidence(self, key: str, item: Mapping[str, Any]) -> EvidenceItem:
+        """Build evidence from a model-supplied mapping, host-deriving trust.
+
+        Declared ``independent``/``kind``/``verification_status`` are claims.
+        Independence is derived from host-observed tool dispatch or external
+        provenance; an ``independent_verification`` label without that basis
+        is downgraded, and a ``verified`` status without independence is
+        downgraded to ``unverified`` so the model cannot self-certify.
+        """
+        dispatched = self._dispatched_tools.get(key, set())
+        kind = str(item.get("kind", "model_claim") or "model_claim")
+        acquisition = str(item.get("acquisition", "unknown") or "unknown")
+        independent, basis = derive_independence(
+            kind=kind,
+            acquisition=acquisition,
+            source=str(item.get("source", "unknown")),
+            source_id=str(item.get("source_id", "")),
+            host_tool_dispatch=bool(dispatched),
+            dispatched_tools=dispatched,
+        )
+        status = str(item.get("verification_status", "unknown") or "unknown")
+        if kind == "independent_verification" and not independent:
+            kind = "tool_result" if acquisition in {
+                "tool", "local_python", "local_python_numpy", "web",
+            } else "model_claim"
+            basis = f"{basis};kind_downgraded"
+        if status == "verified" and not independent:
+            status = "unverified"
+            basis = f"{basis};status_downgraded"
+        return EvidenceItem(
+            source=str(item.get("source", "unknown")),
+            claim=str(item.get("claim", "")),
+            reliability=float(item.get("reliability", 0.5)),
+            independent=independent,
+            declared_independent=(
+                bool(item["independent"]) if item.get("independent") is not None else None
+            ),
+            independence_basis=basis,
+            kind=kind,
+            source_id=str(item.get("source_id", "")),
+            acquisition=acquisition,
+            observed_at=str(item.get("observed_at", "")),
+            verification_status=status,
+        )
+
+    @staticmethod
+    def _derive_hypothesis_independence(source: str) -> tuple[bool, str]:
+        """Derive independence for hypothesis evidence/counterexamples.
+
+        No session dispatch record reaches these ops, so the basis is
+        external provenance only: a local artifact path or a web source.
+        A bare ``independent=true`` from the model grants nothing.
+        """
+        acquisition = "web" if source.startswith(("http://", "https://")) else "local_python"
+        return derive_independence(
+            kind="tool_result", acquisition=acquisition, source=source
+        )
 
     @staticmethod
     def _budget_ratio(session: Any) -> Optional[float]:
@@ -170,6 +244,7 @@ class Sidecar:
             # activity for subsequent calls.
             if tool:
                 session.verification.attempted = True
+                self._dispatched_tools.setdefault(key, set()).add(tool)
         rates = self._rate_signals(key, session)
         if rates:
             baselines = self._burn_baselines(session, gate)
@@ -191,6 +266,93 @@ class Sidecar:
             detail["budget_ratio"] = round(ratio, 4)
         gate.step(signals, detail)
         return gate
+
+    # ------------------------------------------------------------- reflection
+    def _reflection_signals(
+        self, key: str, session: Any, extra: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
+        """Collect already-recorded signals for reflection triggers (P2)."""
+        gate = self.gates.get(key)
+        spikes = {}
+        if gate is not None:
+            spikes = {
+                name: neuron.spike_count for name, neuron in gate.neurons.items()
+            }
+        decision = getattr(session, "last_decision", None)
+        stop_reason = None
+        if decision is not None and decision.stop_reason is not None:
+            stop_reason = decision.stop_reason.value
+        elif getattr(session.state, "stop_reason", None) is not None:
+            stop_reason = session.state.stop_reason.value
+        assessment = getattr(session, "last_confidence", None)
+        signals: dict[str, Any] = {
+            "task": str(getattr(session.task, "user_input", "") or ""),
+            "session_id": session.session_id,
+            "stop_reason": stop_reason,
+            "completed": bool(session.completed),
+            "tool_failed": bool(session.tool_failed),
+            "tool_failure_reason": session.tool_failure_reason,
+            "safety_violation": bool(session.safety_violation),
+            "safety_reason": session.safety_reason,
+            "conflicts": session.verification.conflicts,
+            "verification_status": getattr(
+                session.state.verification_status,
+                "value",
+                session.state.verification_status,
+            ),
+            "verification_attempted": bool(session.verification.attempted),
+            "required_verification": bool(session.task.required_verification),
+            "unresolved_assumptions": list(
+                session.verification.unresolved_assumptions
+            ),
+            "consecutive_no_progress": (
+                session.repetition.consecutive_invalid_repetitions
+            ),
+            "consumed_tool_calls": session.budget.consumed_tool_calls,
+            "consumed_model_calls": session.budget.consumed_model_calls,
+            "consumed_retries": session.budget.consumed_retries,
+            "gate_spikes": spikes,
+            "conclusion": redact_secrets(session.final_conclusion or ""),
+        }
+        if assessment is not None:
+            signals["confidence"] = assessment.confidence_estimate
+            signals["evidence_coverage"] = assessment.evidence_coverage
+        if extra:
+            signals.update(extra)
+        return signals
+
+    def _observe_reflection(
+        self, key: str, session: Any, extra: Optional[dict[str, Any]] = None
+    ) -> None:
+        """Queue reflections from task signals; never break the task."""
+        try:
+            self.autonomy.observe_task_signals(
+                self._reflection_signals(key, session, extra)
+            )
+        except Exception:
+            pass
+
+    def _reflection_hints(self) -> list[dict[str, Any]]:
+        """Process pending reflections at a task-start boundary (P2).
+
+        Bounded by the autonomy reflection budget; entries are candidates
+        (unverified) and labelled as such for the model.
+        """
+        try:
+            entries = self.autonomy.process_pending_reflections()
+        except Exception:
+            return []
+        return [
+            {
+                "entry_id": entry.entry_id,
+                "trigger": entry.trigger,
+                "summary": redact_secrets(entry.hint_text()),
+                "status": entry.status,
+                "verified": entry.verified,
+                "token_cost": entry.token_cost,
+            }
+            for entry in entries
+        ]
 
     def _get(self, key: Optional[str]) -> Any:
         if not key:
@@ -300,6 +462,13 @@ class Sidecar:
         self.gates[key] = gate
         self._rate_marks[key] = {"start_t": time.monotonic(), "tokens": 0.0, "tools": 0.0}
         result["memory_hints"] = []
+        # Reflection boundary (audit P2): process reflections queued by
+        # earlier tasks first (bounded, candidate-only), then observe this
+        # task's memory-recall signals for the next boundary.  No
+        # background process; silent profile included.
+        result["reflection_hints"] = (
+            self._reflection_hints() if request.get("reflection", True) else []
+        )
         if request.get("memory", True):
             from .memory.tokenize import DEFAULT_INJECT_THRESHOLD
 
@@ -311,6 +480,16 @@ class Sidecar:
             )
             if gate.state.value == "intervene":
                 result["memory_hints"] = self._memory_hints_from(scored)
+            second_score = scored[1][1] if len(scored) > 1 else 0.0
+            self._observe_reflection(
+                key,
+                session,
+                {
+                    "memory_best_score": best_score,
+                    "memory_second_score": second_score,
+                    "memory_inject_threshold": DEFAULT_INJECT_THRESHOLD,
+                },
+            )
         result["gate"] = gate.status()
         return result
 
@@ -450,6 +629,10 @@ class Sidecar:
             elif op == "decide":
                 session = self._get(request.get("key"))
                 session.decide()
+                # Turn boundary: queue reflections for failed / budget /
+                # no-progress / conflict outcomes (deduplicated with the
+                # complete op below by fingerprint).
+                self._observe_reflection(str(request.get("key") or ""), session)
                 result = self._result_for(session)
             elif op == "round":
                 result = self._round(request)
@@ -483,17 +666,7 @@ class Sidecar:
                 session = self._get(request.get("key"))
                 raw_items = request.get("items") or []
                 items = [
-                    EvidenceItem(
-                        source=str(item.get("source", "unknown")),
-                        claim=str(item.get("claim", "")),
-                        reliability=float(item.get("reliability", 0.5)),
-                        independent=bool(item.get("independent", True)),
-                        kind=str(item.get("kind", "model_claim")),
-                        source_id=str(item.get("source_id", "")),
-                        acquisition=str(item.get("acquisition", "unknown")),
-                        observed_at=str(item.get("observed_at", "")),
-                        verification_status=str(item.get("verification_status", "unknown")),
-                    )
+                    self._derive_evidence(str(request.get("key") or ""), item)
                     for item in raw_items
                 ]
                 session.set_evidence(items)
@@ -529,6 +702,7 @@ class Sidecar:
                     )
                     self.memory_persisted.add(session.session_id)
                     result["memory_records"] = [record.record_id for record in records]
+                self._observe_reflection(str(request.get("key") or ""), session)
             elif op == "memory_persist":
                 session = self._get(request.get("key"))
                 records = session.persist_memory(
@@ -633,6 +807,19 @@ class Sidecar:
                 }
             elif op == "autonomy_status":
                 result = self.autonomy.status()
+            elif op == "reflection_status":
+                result = {
+                    "reflection": self.autonomy.reflection_status(),
+                    "pending": [
+                        item.to_dict()
+                        for item in self.autonomy.reflections.values()
+                        if item.status == "pending"
+                    ],
+                    "entries": [
+                        entry.to_dict()
+                        for entry in self.autonomy.reflection_entries.values()
+                    ],
+                }
             elif op == "autonomy_experiments":
                 result = {"experiments": self.autonomy.registry.specs()}
             elif op == "self_improvement":
@@ -661,23 +848,39 @@ class Sidecar:
                 hypothesis_id = str(request.get("hypothesis_id") or "").strip()
                 if not hypothesis_id:
                     raise ValueError("hypothesis_evidence requires hypothesis_id")
+                source = str(request.get("source") or "unknown")
+                derived, basis = self._derive_hypothesis_independence(source)
                 result = self.hypothesis_ledger.add_evidence(
                     hypothesis_id,
                     claim=str(request.get("claim") or ""),
-                    source=str(request.get("source") or "unknown"),
+                    source=source,
                     reliability=float(request.get("reliability", 0.5) or 0.5),
                     direction=str(request.get("direction") or "support"),
-                    independent=bool(request.get("independent", True)),
+                    independent=derived,
+                    declared_independent=(
+                        bool(request["independent"])
+                        if "independent" in request
+                        else None
+                    ),
+                    independence_basis=basis,
                 )
             elif op == "hypothesis_counterexample":
                 hypothesis_id = str(request.get("hypothesis_id") or "").strip()
                 if not hypothesis_id:
                     raise ValueError("hypothesis_counterexample requires hypothesis_id")
+                source = str(request.get("source") or "unknown")
+                derived, basis = self._derive_hypothesis_independence(source)
                 result = self.hypothesis_ledger.add_counterexample(
                     hypothesis_id,
                     description=str(request.get("description") or ""),
-                    source=str(request.get("source") or "unknown"),
-                    independent=bool(request.get("independent", False)),
+                    source=source,
+                    independent=derived,
+                    declared_independent=(
+                        bool(request["independent"])
+                        if "independent" in request
+                        else None
+                    ),
+                    independence_basis=basis,
                     direct=bool(request.get("direct", False)),
                     reproducible=bool(request.get("reproducible", False)),
                     alternative=str(request.get("alternative") or ""),
@@ -690,22 +893,36 @@ class Sidecar:
                 if raw_items is not None:
                     result = {
                         "items": [
-                            assess_evidence_item(item).to_dict()
+                            assess_evidence_item(
+                                self._derive_evidence(
+                                    str(request.get("key") or ""), item
+                                )
+                            ).to_dict()
                             for item in (raw_items or [])
                         ]
                     }
                 else:
-                    result = {
-                        "credibility": assess_source_credibility(
-                            source=str(request.get("source") or "unknown"),
-                            kind=str(request.get("kind") or "model_claim"),
-                            independent=bool(request.get("independent", True)),
-                            acquisition=str(request.get("acquisition") or "unknown"),
-                            verification_status=str(
-                                request.get("verification_status") or "unknown"
-                            ),
-                        ).to_dict()
-                    }
+                    derived_item = self._derive_evidence(
+                        str(request.get("key") or ""),
+                        {
+                            "source": request.get("source") or "unknown",
+                            "kind": request.get("kind") or "model_claim",
+                            "independent": request.get("independent"),
+                            "acquisition": request.get("acquisition") or "unknown",
+                            "verification_status": request.get(
+                                "verification_status"
+                            )
+                            or "unknown",
+                        },
+                    )
+                    credibility = assess_evidence_item(derived_item).to_dict()
+                    credibility["declared_independent"] = (
+                        derived_item.declared_independent
+                    )
+                    credibility["independence_basis"] = (
+                        derived_item.independence_basis
+                    )
+                    result = {"credibility": credibility}
             elif op == "case_rank":
                 result = rank_cases(
                     str(request.get("query") or ""),
@@ -730,7 +947,7 @@ class Sidecar:
                     claim = str(case.get("summary") or case.get("title") or "").strip()
                     if not claim:
                         continue
-                    independent = bool(case.get("independent", True))
+                    independent = bool(case.get("independent", False))
                     direct = bool(case.get("direct", False))
                     reproducible = bool(case.get("reproducible", False))
                     proposals.append(
@@ -797,10 +1014,12 @@ class Sidecar:
             elif op == "tool_failed":
                 session = self._get(request.get("key"))
                 session.mark_tool_failed(str(request.get("reason") or ""))
+                self._observe_reflection(str(request.get("key") or ""), session)
                 result = self._result_for(session)
             elif op == "safety":
                 session = self._get(request.get("key"))
                 session.mark_safety_violation(str(request.get("reason") or ""))
+                self._observe_reflection(str(request.get("key") or ""), session)
                 result = self._result_for(session)
             elif op == "confirmation":
                 session = self._get(request.get("key"))

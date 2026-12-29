@@ -1,10 +1,16 @@
-"""Approval-gated, budgeted execution of registered read-only experiments."""
+"""Approval-gated, budgeted, subprocess-isolated experiment execution."""
 from __future__ import annotations
 
 import uuid
 from typing import Any, Iterable, Optional
 
 from ..models import utc_now_iso
+from .isolation import (
+    IsolationOutcome,
+    fork_available,
+    run_callable_isolated,
+    run_command_isolated,
+)
 from .models import (
     ApprovalDecision,
     ApprovalRequired,
@@ -42,11 +48,84 @@ class ExperimentRegistry:
 
 
 class ApprovedExperimentExecutor:
-    """Run only registered, explicitly approved, read-only experiments."""
+    """Run only registered, explicitly approved experiments, isolated.
 
-    def __init__(self, registry: ExperimentRegistry, budget: AutonomyBudget) -> None:
+    ``isolation_mode="auto"`` (default) runs every experiment in a child
+    process.  If no subprocess mechanism is available the run fails safe
+    (recorded failure, nothing executed) unless the host explicitly sets
+    ``allow_unisolated=True`` -- in which case the result is marked
+    ``isolation="none"`` / ``read_only_verified=False`` rather than
+    pretending the declared label was verified.  ``isolation_mode="none"``
+    forces that degraded path (restricted environments, tests).
+    """
+
+    def __init__(
+        self,
+        registry: ExperimentRegistry,
+        budget: AutonomyBudget,
+        *,
+        isolation_mode: str = "auto",
+        allow_unisolated: bool = False,
+    ) -> None:
+        if isolation_mode not in ("auto", "none"):
+            raise ValueError("isolation_mode must be 'auto' or 'none'")
         self.registry = registry
         self.budget = budget
+        self.isolation_mode = isolation_mode
+        self.allow_unisolated = allow_unisolated
+        self.last_isolation: Optional[str] = None
+
+    def isolation_status(self) -> dict[str, Any]:
+        return {
+            "mode": self.isolation_mode,
+            "fork_available": fork_available(),
+            "allow_unisolated": self.allow_unisolated,
+            "last_isolation": self.last_isolation,
+        }
+
+    def _run_isolated(self, spec: ExperimentSpec,
+                      payload: dict[str, Any]) -> IsolationOutcome:
+        if self.isolation_mode != "none":
+            outcome: Optional[IsolationOutcome] = None
+            if spec.command:
+                outcome = run_command_isolated(
+                    list(spec.command), payload,
+                    timeout=spec.timeout_seconds,
+                    max_output_bytes=spec.max_output_bytes,
+                    allow_network=spec.allow_network)
+                if outcome.isolation != "unavailable":
+                    return outcome
+            if spec.runner is not None:
+                outcome = run_callable_isolated(
+                    spec.runner, payload,
+                    timeout=spec.timeout_seconds,
+                    max_output_bytes=spec.max_output_bytes,
+                    allow_network=spec.allow_network)
+                if outcome.isolation != "unavailable":
+                    return outcome
+            if outcome is not None and not self.allow_unisolated:
+                return outcome  # fail safe: recorded, nothing ran
+        elif not self.allow_unisolated:
+            return IsolationOutcome(
+                success=False, isolation="unavailable",
+                error="isolation unavailable: disabled by host configuration "
+                      "and unisolated execution not allowed")
+        # Explicit host opt-in degraded path: run in-process, say so.
+        if spec.runner is None:
+            return IsolationOutcome(
+                success=False, isolation="unavailable",
+                error="isolation unavailable: command experiment cannot run "
+                      "unisolated")
+        try:
+            raw = spec.runner(dict(payload))
+            output = raw if isinstance(raw, dict) else {"value": raw}
+            return IsolationOutcome(success=True, output=output,
+                                    isolation="none",
+                                    read_only_verified=False)
+        except Exception as exc:
+            return IsolationOutcome(
+                success=False, isolation="none", read_only_verified=False,
+                error=f"{type(exc).__name__}: {exc}")
 
     def execute(
         self,
@@ -82,21 +161,11 @@ class ApprovedExperimentExecutor:
         )
 
         started = utc_now_iso()
-        error: Optional[str] = None
-        output: dict[str, Any] = {}
-        success = True
-        try:
-            raw = spec.runner(dict(payload or {}))
-            if isinstance(raw, dict):
-                output = raw
-            else:
-                output = {"value": raw}
-        except Exception as exc:  # the engine must record failures, not crash
-            success = False
-            error = f"{type(exc).__name__}: {exc}"
-            output = {}
-
-        evidence = self._evidence_from(output)
+        # The engine must record failures, not crash: isolation layer
+        # converts timeouts/crashes/unavailability into outcomes.
+        outcome = self._run_isolated(spec, dict(payload or {}))
+        self.last_isolation = outcome.isolation
+        evidence = self._evidence_from(outcome.output)
         finished = utc_now_iso()
         return ExperimentResult(
             experiment_id=f"exp-{uuid.uuid4().hex[:12]}",
@@ -104,15 +173,20 @@ class ApprovedExperimentExecutor:
             gap_id=plan.gap_id,
             name=spec.name,
             purpose=plan.question,
-            success=success,
-            output=output,
+            success=outcome.success,
+            output=outcome.output,
             evidence=evidence,
-            error=error,
+            error=outcome.error,
             consumed_tool_calls=spec.tool_calls,
             consumed_tokens=spec.tokens,
             consumed_duration_seconds=spec.duration_seconds,
             created_at=started,
             finished_at=finished,
+            isolation=outcome.isolation,
+            read_only_verified=outcome.read_only_verified,
+            write_attempts=list(outcome.write_attempts),
+            output_truncated=outcome.output_truncated,
+            timed_out=outcome.timed_out,
         )
 
     @staticmethod

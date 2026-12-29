@@ -45,7 +45,9 @@ class Hypothesis:
         source: str,
         reliability: float = 0.5,
         direction: str = "support",
-        independent: bool = True,
+        independent: bool = False,
+        declared_independent: bool | None = None,
+        independence_basis: str = "",
     ) -> dict[str, Any]:
         direction = direction if direction in {"support", "against"} else "support"
         item = {
@@ -54,6 +56,8 @@ class Hypothesis:
             "reliability": max(0.0, min(1.0, float(reliability))),
             "direction": direction,
             "independent": bool(independent),
+            "declared_independent": declared_independent,
+            "independence_basis": independence_basis,
         }
         self.evidence.append(item)
         directions = {entry.get("direction") for entry in self.evidence}
@@ -70,11 +74,15 @@ class Hypothesis:
         direct: bool,
         reproducible: bool,
         alternative: str = "",
+        declared_independent: bool | None = None,
+        independence_basis: str = "",
     ) -> dict[str, Any]:
         item = {
             "description": description,
             "source": source,
             "independent": bool(independent),
+            "declared_independent": declared_independent,
+            "independence_basis": independence_basis,
             "direct": bool(direct),
             "reproducible": bool(reproducible),
             "alternative": alternative,
@@ -115,6 +123,8 @@ class Hypothesis:
             "valid": valid,
             "sufficient_to_refute": valid and reproducible,
             "independent": independent,
+            "declared_independent": item.get("declared_independent"),
+            "independence_basis": item.get("independence_basis", ""),
             "direct": direct,
             "reproducible": reproducible,
             "reasons": reasons,

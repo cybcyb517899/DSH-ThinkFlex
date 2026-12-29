@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from .complexity import clamp01
+from .credibility import derive_independence
 from .models import VerificationStatus
 
 
@@ -13,7 +14,9 @@ class EvidenceItem:
     source: str
     claim: str
     reliability: float = 0.5
-    independent: bool = True
+    independent: bool = False
+    declared_independent: Optional[bool] = None
+    independence_basis: str = ""
     kind: Optional[str] = None
     source_id: str = ""
     acquisition: str = "unknown"
@@ -99,11 +102,27 @@ def _coerce_evidence(value: Any) -> EvidenceItem:
     if isinstance(value, EvidenceItem):
         return value
     if isinstance(value, Mapping):
+        # Mapping input is untrusted (it may come straight from the model):
+        # a declared ``independent`` is recorded, never trusted.  Host code
+        # that has a real basis constructs EvidenceItem directly or passes
+        # ``independence_basis`` from derive_independence.
+        derived, basis = derive_independence(
+            kind=str(value.get("kind") or "model_claim"),
+            acquisition=str(value.get("acquisition", "unknown")),
+            source=str(value.get("source", "unknown")),
+            source_id=str(value.get("source_id", "")),
+            host_tool_dispatch=bool(value.get("_host_tool_dispatch", False)),
+            dispatched_tools=value.get("_dispatched_tools") or (),
+        )
         return EvidenceItem(
             source=str(value.get("source", "unknown")),
             claim=str(value.get("claim", "")),
             reliability=float(value.get("reliability", 0.5)),
-            independent=bool(value.get("independent", True)),
+            independent=derived,
+            declared_independent=(
+                bool(value["independent"]) if value.get("independent") is not None else None
+            ),
+            independence_basis=basis,
             kind=value.get("kind"),
             source_id=str(value.get("source_id", "")),
             acquisition=str(value.get("acquisition", "unknown")),
@@ -164,13 +183,19 @@ class ConfidenceEvaluator:
         total = max(0, int(total_key_steps))
         verified = max(0, int(verified_key_steps))
         declared_verified_fraction = clamp01(verified / total) if total > 0 else 0.0
-        has_provenance = any(item.provenance_declared for item in items)
-        independent_verified = (
-            not has_provenance
-            or any(
-                item.kind == "independent_verification" and item.verification_status == "verified"
-                for item in items
+        # Independent verification must be independent in fact (host-derived
+        # or host-constructed), not merely labelled so: kind/status alone are
+        # model-declarable and no longer suffice.
+        independent_verified = any(
+            item.independent
+            and (
+                (item.kind == "independent_verification" and item.verification_status == "verified")
+                # Host-constructed legacy items (no declared provenance) keep
+                # their meaning; mapping input cannot reach this branch
+                # because derivation requires a provenance kind.
+                or (item.kind is None and item.verification_status in {None, "verified"})
             )
+            for item in items
         )
         # A model may claim that key steps were verified.  Without an
         # independent verification record, that claim only earns partial

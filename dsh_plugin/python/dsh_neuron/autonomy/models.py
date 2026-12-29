@@ -222,27 +222,46 @@ class ApprovalDecision:
 class ExperimentSpec:
     """A host-registered experiment.
 
-    ``runner`` receives a JSON-like payload and returns a JSON-like dict.  The
-    autonomy engine only executes specs marked ``read_only``; source-changing or
-    privilege-changing experiments must remain outside this module.
+    Execution is subprocess-isolated (audit P1-2): ``command`` specs run as
+    a child process (payload JSON on stdin, result JSON on stdout) and
+    ``runner`` callables run in a forked child; when both are given the
+    command is preferred and the callable is the fallback.  ``read_only``
+    is only the host's declaration of intent -- whether a run was actually
+    read-only is derived by the executor from the isolation that really
+    happened and recorded as ``read_only_verified`` on the result.  Specs
+    declared non-read-only are refused outright.
     """
 
     name: str
     description: str
-    runner: Callable[[dict[str, Any]], dict[str, Any]]
+    runner: Optional[Callable[[dict[str, Any]], dict[str, Any]]] = None
     tool_calls: int = 1
     tokens: int = 0
     duration_seconds: float = 0.0
     read_only: bool = True
     tags: list[str] = field(default_factory=list)
+    command: Optional[list[str]] = None
+    timeout_seconds: float = 30.0
+    max_output_bytes: int = 65536
+    allow_network: bool = False
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("experiment name must be non-empty")
-        if not callable(self.runner):
+        if self.runner is None and not self.command:
+            raise ValueError("experiment needs a runner callable or a command")
+        if self.runner is not None and not callable(self.runner):
             raise ValueError("experiment runner must be callable")
+        if self.command is not None and (
+                not self.command
+                or not all(isinstance(part, str) and part for part in self.command)):
+            raise ValueError("experiment command must be non-empty strings")
         if self.tool_calls < 0 or self.tokens < 0 or self.duration_seconds < 0:
             raise ValueError("experiment costs must be non-negative")
+        if self.timeout_seconds <= 0:
+            raise ValueError("experiment timeout_seconds must be positive")
+        if self.max_output_bytes <= 0:
+            raise ValueError("experiment max_output_bytes must be positive")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -251,7 +270,13 @@ class ExperimentSpec:
             "tool_calls": self.tool_calls,
             "tokens": self.tokens,
             "duration_seconds": self.duration_seconds,
+            # Declared intent only; verified status lives on the result.
             "read_only": self.read_only,
+            "read_only_declared": self.read_only,
+            "command": list(self.command) if self.command else None,
+            "timeout_seconds": self.timeout_seconds,
+            "max_output_bytes": self.max_output_bytes,
+            "allow_network": self.allow_network,
             "tags": list(self.tags),
         }
 
@@ -274,6 +299,13 @@ class ExperimentResult:
     consumed_duration_seconds: float = 0.0
     created_at: str = field(default_factory=utc_now_iso)
     finished_at: str = field(default_factory=utc_now_iso)
+    # Host-derived isolation facts (audit P1-2).  Defaults keep pre-P1-2
+    # stored results loadable; "unknown"/False means not verified.
+    isolation: str = "unknown"
+    read_only_verified: bool = False
+    write_attempts: list[str] = field(default_factory=list)
+    output_truncated: bool = False
+    timed_out: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

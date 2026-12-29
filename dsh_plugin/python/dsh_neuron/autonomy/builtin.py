@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import random
 import statistics
+import sys
 from typing import Any
 
 from ..neural import (
@@ -122,6 +123,10 @@ def default_registry() -> ExperimentRegistry:
                     "whether it improves on-time rate under admission overhead."
                 ),
                 runner=phase5_neural_probe,
+                # Preferred: command spec in a fresh interpreter; the
+                # callable above is the fork fallback if spawning fails.
+                command=[sys.executable, "-m", "dsh_neuron.autonomy.builtin"],
+                timeout_seconds=30.0,
                 tool_calls=1,
                 tokens=0,
                 duration_seconds=1.0,
@@ -130,3 +135,13 @@ def default_registry() -> ExperimentRegistry:
             )
         ]
     )
+
+
+if __name__ == "__main__":
+    import json
+
+    try:
+        _payload = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        _payload = {}
+    print(json.dumps(phase5_neural_probe(_payload)))
